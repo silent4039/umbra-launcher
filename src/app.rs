@@ -14,6 +14,9 @@ use std::process::Child;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+#[path = "mods_ui.rs"]
+mod mods_ui;
+
 const BASE: Color32 = Color32::from_gray(10);
 const DIALOG_WIDTH: f32 = 440.0;
 
@@ -21,17 +24,25 @@ const DIALOG_WIDTH: f32 = 440.0;
 enum Page {
     Home,
     Library,
+    Mods,
     System,
     Settings,
 }
 
 impl Page {
-    const ALL: [Self; 4] = [Self::Home, Self::Library, Self::System, Self::Settings];
+    const ALL: [Self; 5] = [
+        Self::Home,
+        Self::Library,
+        Self::Mods,
+        Self::System,
+        Self::Settings,
+    ];
 
     fn title(self) -> &'static str {
         match self {
             Self::Home => "Home",
             Self::Library => "Library",
+            Self::Mods => "Mods",
             Self::System => "System",
             Self::Settings => "Settings",
         }
@@ -41,6 +52,7 @@ impl Page {
         match self {
             Self::Home => Icon::Home,
             Self::Library => Icon::Library,
+            Self::Mods => Icon::Mods,
             Self::System => Icon::System,
             Self::Settings => Icon::Settings,
         }
@@ -80,6 +92,7 @@ pub struct Umbra {
     removing: Option<Game>,
     status: Option<(String, Instant)>,
     children: Vec<Child>,
+    mods: mods_ui::ModsUi,
 }
 
 impl Umbra {
@@ -100,7 +113,13 @@ impl Umbra {
             }
         }
         apply_style(ctx, &Palette::new(preferences.theme, preferences.glass));
+        let data_directory = library
+            .as_ref()
+            .ok()
+            .map(|library| library.directory().to_owned());
+        let custom_directory = std::env::args_os().any(|arg| arg == "--user-data-dir");
         Self {
+            mods: mods_ui::ModsUi::new(ctx, data_directory, custom_directory),
             artwork: Artwork::new(ctx),
             monitor: Monitor::new(),
             library,
@@ -845,6 +864,8 @@ impl Umbra {
             );
         });
         ui.add_space(16.0);
+        self.mods_settings(ui, p, width);
+        ui.add_space(16.0);
         section(ui, p, width, |ui| {
             ui.label(strong("About", 18.0, p.text));
             ui.add_space(4.0);
@@ -1157,6 +1178,7 @@ impl eframe::App for Umbra {
                 ctx.request_repaint_after(remaining);
             }
         }
+        self.poll_mods(ctx);
         let p = self.palette();
         // The flowing background sits behind every panel; panels are translucent glass on top.
         let screen = ctx.content_rect();
@@ -1184,6 +1206,7 @@ impl eframe::App for Umbra {
                             match self.page {
                                 Page::Home => self.home(ui, &p),
                                 Page::Library => self.library_page(ui, &p),
+                                Page::Mods => self.mods_page(ui, &p),
                                 Page::System => self.system_page(ui, &p),
                                 Page::Settings => self.settings(ui, &p),
                             }

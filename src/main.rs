@@ -6,6 +6,7 @@
 mod app;
 mod artwork;
 mod library;
+mod mods;
 mod monitor;
 mod theme;
 mod widgets;
@@ -25,7 +26,15 @@ fn main() {
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let directory = data_directory()?;
+    let (directory, link) = parse_args()?;
+    if let Some(link) = link {
+        // A Nexus "Mod manager download" link. Hand it to the running Umbra, or keep it
+        // for this one to pick up once it opens.
+        mods::inbox::deliver(&directory, &link)?;
+        if library::is_open_elsewhere(&directory) {
+            return Ok(());
+        }
+    }
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_inner_size([1480.0, 850.0])
@@ -41,26 +50,41 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn data_directory() -> std::io::Result<PathBuf> {
+/// Reads `[--user-data-dir <absolute dir>] [nxm://link]`.
+fn parse_args() -> std::io::Result<(PathBuf, Option<String>)> {
+    let mut directory = None;
+    let mut link = None;
     let mut args = std::env::args_os().skip(1);
-    match args.next() {
-        Some(flag) if flag == "--user-data-dir" => args
-            .next()
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute())
-            .ok_or_else(|| std::io::Error::other("--user-data-dir requires an absolute path.")),
-        Some(_) => Err(std::io::Error::other(
-            "Expected --user-data-dir followed by an absolute path.",
-        )),
-        None => std::env::var_os("APPDATA")
-            .or_else(|| std::env::var_os("XDG_DATA_HOME"))
-            .map(PathBuf::from)
-            .or_else(|| {
-                std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share"))
-            })
-            .map(|path| path.join("Umbra"))
-            .ok_or_else(|| {
-                std::io::Error::other("Could not find your application data directory.")
-            }),
+    while let Some(arg) = args.next() {
+        if arg == "--user-data-dir" {
+            let path = args
+                .next()
+                .map(PathBuf::from)
+                .filter(|path| path.is_absolute())
+                .ok_or_else(|| {
+                    std::io::Error::other("--user-data-dir requires an absolute path.")
+                })?;
+            directory = Some(path);
+        } else if let Some(text) = arg.to_str().filter(|text| text.starts_with("nxm://")) {
+            link = Some(text.to_owned());
+        } else {
+            return Err(std::io::Error::other(
+                "Expected --user-data-dir followed by an absolute path.",
+            ));
+        }
     }
+    let directory = match directory {
+        Some(directory) => directory,
+        None => default_data_directory()?,
+    };
+    Ok((directory, link))
+}
+
+fn default_data_directory() -> std::io::Result<PathBuf> {
+    std::env::var_os("APPDATA")
+        .or_else(|| std::env::var_os("XDG_DATA_HOME"))
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")))
+        .map(|path| path.join("Umbra"))
+        .ok_or_else(|| std::io::Error::other("Could not find your application data directory."))
 }
