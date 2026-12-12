@@ -19,8 +19,8 @@ For testing with separate data, pass an absolute folder with `cargo run --locked
 ## Current features
 
 - **Finds your games by itself**: installed games from Steam, Epic Games, Xbox app and Microsoft Store, GOG Galaxy, Ubisoft Connect, EA app, Battle.net, Riot Client, Rockstar Games Launcher, Amazon Games and itch.io show up in the Library on start. See below.
-- Manual game entries, four cover styles, search, platform filters, sorting, and favourites.
-- Home picks up your last played game with a big Play button, plus recent games, favourites and a live system glance.
+- Manual game entries, four cover styles, search, store filters, sorting, and favourites. Click a cover to open the game profile.
+- Home links to your last played game's profile, plus recent games, favourites and a live system glance.
 - **Boost**: Game Boost switches to the fastest power plan and raises the game's CPU priority when you press Play, then puts your normal plan back when the game closes. You can also pick a power plan (including unlocking Ultimate Performance), turn Windows Game Mode on or off, close memory-heavy apps and clear old temp files.
 - **Network**: live ping, jitter and loss to eight cloud regions, download and upload graphs, a DNS speed test, and Windows VPN connections to servers you add.
 - **System**: processor, memory and uptime facts, live CPU, memory and network graphs, per-core load, storage space per drive and the apps using the most memory or CPU, with a button to close them. Windows essentials are never offered for closing.
@@ -34,7 +34,7 @@ Each time Umbra starts (and when you press **Find games** in the Library) it loo
 | Store | Where Umbra looks | How Play starts it |
 | --- | --- | --- |
 | Steam | `libraryfolders.vdf` and every `appmanifest_*.acf` in each library | `steam://rungameid/<id>` |
-| Epic Games | `.item` manifests in `%ProgramData%\Epic\EpicGamesLauncher\Data\Manifests` (DLC skipped) | Epic launcher link |
+| Epic Games | `.item` manifests and the local `LauncherInstalled.dat` index under `%ProgramData%\Epic` (known DLC and incomplete installs skipped) | Epic launcher link |
 | Xbox / Microsoft Store | `MicrosoftGame.config` in each drive's `XboxGames` folder (or the folder in `.GamingRoot`) | `shell:AppsFolder\<package>!<app>` |
 | GOG Galaxy | `HKLM\SOFTWARE\WOW6432Node\GOG.com\Games` | the game's exe |
 | Ubisoft Connect | `HKLM\...\Ubisoft\Launcher\Installs` | `uplay://launch/<id>/0` |
@@ -48,6 +48,12 @@ Each time Umbra starts (and when you press **Find games** in the Library) it loo
 Games you downloaded yourself go in **Settings > Finding games > Game folders**: each folder inside a chosen folder is one game, and Umbra picks its main `.exe` (skipping installers, crash reporters, redistributables and anti-cheat helpers). Folders a store already owns are skipped so nothing shows twice. Removing a found game from the Library keeps it out of later scans; **Bring back** in Settings undoes that.
 
 Store-launched games skip Game Boost's priority raise for now, because the process Umbra starts is the store, not the game.
+
+## Game profiles
+
+Open a game from its Library card. The profile has launch and favourite controls, and you can remove the Library entry from **More**. **Optimize game** sets Windows' graphics preference for the detected game executable. Direct launches can also opt into Umbra's Game Boost per game.
+
+**Mod this game** opens the Mods page for the current title. **Find WeMod trainers** searches the [WeMod / Wand catalog](https://www.wemod.com/cheats) for the title. Trainer availability depends on the store and game version. For supported built-in cheats, the profile can copy commands for use in the game's single-player console or chat.
 
 ## Modding
 
@@ -68,7 +74,7 @@ Filter your saved locations by country. Use **Check pings** to measure the serve
 
 Your Umbra profile in **Settings** is local to this PC. Account sign-in and subscription management are planned.
 
-Downloads, playtime totals, and editable per-game profiles are planned for future stages. They are listed under Coming soon in the sidebar.
+Game downloads and playtime totals are planned for future stages.
 
 ## Development
 

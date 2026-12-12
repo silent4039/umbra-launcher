@@ -133,6 +133,8 @@ pub struct Game {
     pub favorite: bool,
     pub added_at: u64,
     pub last_played: Option<u64>,
+    #[serde(default)]
+    pub boost_on_launch: bool,
     /// Set when the game goes through its store instead of its exe.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub launch: Option<Launch>,
@@ -346,6 +348,7 @@ impl Library {
             favorite: false,
             added_at: timestamp(),
             last_played: None,
+            boost_on_launch: false,
             launch: None,
             source: None,
         });
@@ -406,6 +409,7 @@ impl Library {
                 favorite: false,
                 added_at: timestamp(),
                 last_played: None,
+                boost_on_launch: false,
                 launch: detected.launch.clone(),
                 source: Some(detected.source.clone()),
             });
@@ -419,6 +423,10 @@ impl Library {
 
     pub fn toggle_favorite(&mut self, id: &str) -> io::Result<()> {
         self.update(id, |game| game.favorite = !game.favorite)
+    }
+
+    pub fn set_launch_boost(&mut self, id: &str, enabled: bool) -> io::Result<()> {
+        self.update(id, |game| game.boost_on_launch = enabled)
     }
 
     pub fn record_launch(&mut self, id: &str) -> io::Result<()> {
@@ -732,6 +740,7 @@ mod tests {
             favorite: false,
             added_at: 0,
             last_played: None,
+            boost_on_launch: false,
             launch: None,
             source: None,
         };

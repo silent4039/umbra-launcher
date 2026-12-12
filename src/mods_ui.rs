@@ -300,6 +300,18 @@ impl Umbra {
 
     /* ---------- Mods page ---------- */
 
+    pub(super) fn open_mods_for(&mut self, game_id: &str) {
+        if self.mods.game.as_deref() != Some(game_id) {
+            self.mods.game = Some(game_id.to_owned());
+            self.mods.dirty = true;
+            self.mods.draft = None;
+            self.mods.results.clear();
+            self.mods.results_for = None;
+            self.mods.confirm_remove = None;
+        }
+        self.page = super::Page::Mods;
+    }
+
     pub(super) fn mods_page(&mut self, ui: &mut Ui, p: &Palette) {
         heading(
             ui,

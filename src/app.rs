@@ -14,6 +14,8 @@ use std::process::Child;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+#[path = "game_profile.rs"]
+mod game_profile;
 #[path = "mods_ui.rs"]
 mod mods_ui;
 #[path = "scan_ui.rs"]
@@ -70,7 +72,7 @@ impl Page {
 }
 
 /// Features that are planned but not built yet. Listed quietly in the sidebar.
-const COMING_SOON: [&str; 2] = ["Downloads", "Game profiles"];
+const COMING_SOON: [&str; 1] = ["Downloads"];
 
 #[derive(Default)]
 pub(crate) struct AddGame {
@@ -98,6 +100,7 @@ pub struct Umbra {
     pub(crate) platform: Option<Platform>,
     pub(crate) favorites_only: bool,
     pub(crate) sort_by_title: bool,
+    selected_game: Option<String>,
     pub(crate) adding: Option<AddGame>,
     pub(crate) removing: Option<Game>,
     pub(crate) status: Option<(String, Instant)>,
@@ -145,6 +148,7 @@ impl Umbra {
             platform: None,
             favorites_only: false,
             sort_by_title: false,
+            selected_game: None,
             adding: None,
             removing: None,
             children: Vec::new(),
@@ -196,6 +200,7 @@ impl Umbra {
                         for page in Page::ALL {
                             if nav_item(ui, p, page, page == self.page, narrow).clicked() {
                                 self.page = page;
+                                self.selected_game = None;
                             }
                             ui.add_space(2.0);
                         }
@@ -280,6 +285,7 @@ impl Umbra {
                                 );
                                 if response.changed() {
                                     self.page = Page::Library;
+                                    self.selected_game = None;
                                 }
                                 let (key, _) =
                                     ui.allocate_exact_size(vec2(20.0, 20.0), Sense::hover());
@@ -438,20 +444,21 @@ impl Umbra {
                     if widgets::pill(
                         ui,
                         p,
-                        "Play",
-                        Some(Icon::Play),
+                        "Open game profile",
+                        Some(Icon::Arrow),
                         Kind::Primary,
                         Size::Large,
                         Some(120.0),
                     )
                     .clicked()
                     {
-                        self.handle_game(GameAction::Play, &game);
+                        self.open_game_profile(&game);
                     }
                     if widgets::pill(ui, p, "Open library", None, Kind::Ghost, Size::Large, None)
                         .clicked()
                     {
                         self.page = Page::Library;
+                        self.selected_game = None;
                     }
                 });
             }
@@ -517,11 +524,12 @@ impl Umbra {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if widgets::text_link(ui, p, &format!("See all {total}")).clicked() {
                     self.page = Page::Library;
+                    self.selected_game = None;
                 }
             });
         });
         ui.add_space(12.0);
-        self.game_grid(ui, p, games, false, false, Some(1));
+        self.game_grid(ui, p, games, false, Some(1));
     }
 
     fn favourites_panel(&mut self, ui: &mut Ui, p: &Palette) {
@@ -532,7 +540,7 @@ impl Umbra {
             .take(5)
             .cloned()
             .collect();
-        let mut play = None;
+        let mut open = None;
         widgets::glass(p, 20).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.label(strong("Favourites", 17.0, p.text));
@@ -541,15 +549,19 @@ impl Umbra {
                 ui.label(text("Star a game to pin it here.", 13.0, p.muted));
             }
             for (index, game) in favourites.iter().enumerate() {
-                let (row, _) =
-                    ui.allocate_exact_size(vec2(ui.available_width(), 42.0), Sense::hover());
+                let (row, response) =
+                    ui.allocate_exact_size(vec2(ui.available_width(), 42.0), Sense::click());
+                let response = response.on_hover_cursor(CursorIcon::PointingHand);
+                response.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &game.title)
+                });
                 if index > 0 {
                     ui.painter()
                         .hline(row.x_range(), row.top(), Stroke::new(1.0_f32, p.line));
                 }
                 let button = Rect::from_center_size(
-                    pos2(row.right() - 16.0, row.center().y),
-                    vec2(32.0, 32.0),
+                    pos2(row.right() - 10.0, row.center().y),
+                    vec2(17.0, 17.0),
                 );
                 let galley = truncated(ui, &game.title, regular(14.0), p.text, row.width() - 48.0);
                 ui.painter().galley(
@@ -557,26 +569,23 @@ impl Umbra {
                     galley,
                     p.text,
                 );
-                let response = ui
-                    .interact(button, ui.id().with(("play", &game.id)), Sense::click())
-                    .on_hover_text(format!("Play {}", game.title))
-                    .on_hover_cursor(CursorIcon::PointingHand);
-                widgets::paint_icon_button(
-                    ui,
-                    p,
+                widgets::paint_icon(
+                    ui.painter(),
                     button,
-                    &response,
-                    Icon::Play,
-                    p.text,
-                    Color32::from_white_alpha(16),
+                    Icon::Arrow,
+                    if response.hovered() || response.has_focus() {
+                        p.accent
+                    } else {
+                        p.faint
+                    },
                 );
                 if response.clicked() {
-                    play = Some(game.clone());
+                    open = Some(game.clone());
                 }
             }
         });
-        if let Some(game) = play {
-            self.handle_game(GameAction::Play, &game);
+        if let Some(game) = open {
+            self.open_game_profile(&game);
         }
     }
 
@@ -610,6 +619,13 @@ impl Umbra {
     /* ---------- Library ---------- */
 
     fn library_page(&mut self, ui: &mut Ui, p: &Palette) {
+        if let Some(id) = self.selected_game.as_deref() {
+            if let Some(game) = self.games().iter().find(|game| game.id == id).cloned() {
+                self.game_profile(ui, p, &game);
+                return;
+            }
+            self.selected_game = None;
+        }
         let query = self.search.trim().to_lowercase();
         let mut games: Vec<Game> = self
             .games()
@@ -644,56 +660,34 @@ impl Umbra {
         );
         let owned: Vec<Platform> = Platform::ALL
             .into_iter()
-            .filter(|platform| self.games().iter().any(|game| game.platform == *platform))
+            .filter(|platform| {
+                *platform == Platform::Epic
+                    || self.games().iter().any(|game| game.platform == *platform)
+            })
             .collect();
-        ui.horizontal(|ui| {
-            let segment_width = 290.0;
-            ui.allocate_ui_with_layout(
-                vec2(ui.available_width() - segment_width - 16.0, 40.0),
-                Layout::left_to_right(Align::Center).with_main_wrap(true),
-                |ui| {
-                    ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-                    if widgets::chip(
-                        ui,
-                        p,
-                        "All",
-                        None,
-                        self.platform.is_none() && !self.favorites_only,
-                    )
-                    .clicked()
-                    {
-                        self.platform = None;
-                        self.favorites_only = false;
+        ui.horizontal_wrapped(|ui| {
+            egui::ComboBox::from_id_salt("library-store")
+                .selected_text(self.platform.map_or("All stores", Platform::label))
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut self.platform, None, "All stores");
+                    for platform in owned {
+                        ui.selectable_value(&mut self.platform, Some(platform), platform.label());
                     }
-                    if widgets::chip(ui, p, "Favourites", Some(Icon::Star), self.favorites_only)
-                        .clicked()
-                    {
-                        self.favorites_only = !self.favorites_only;
-                    }
-                    if owned.len() > 1 {
-                        for platform in &owned {
-                            let selected = self.platform == Some(*platform);
-                            if widgets::chip(ui, p, platform.label(), None, selected).clicked() {
-                                self.platform = if selected { None } else { Some(*platform) };
-                            }
-                        }
-                    }
-                },
+                });
+            if widgets::chip(ui, p, "Favourites", Some(Icon::Star), self.favorites_only).clicked() {
+                self.favorites_only = !self.favorites_only;
+            }
+            widgets::segmented(
+                ui,
+                p,
+                &mut self.sort_by_title,
+                &[(false, "Recent"), (true, "A–Z")],
             );
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                widgets::segmented(
-                    ui,
-                    p,
-                    &mut self.sort_by_title,
-                    &[(false, "Recent"), (true, "A–Z")],
-                );
-                ui.add_space(10.0);
-                self.scan_button(ui, p);
-            });
+            self.scan_button(ui, p);
         });
         ui.add_space(18.0);
         let filtered = !query.is_empty() || self.platform.is_some() || self.favorites_only;
-        self.game_grid(ui, p, &games, filtered, true, None);
+        self.game_grid(ui, p, &games, filtered, None);
     }
 
     fn game_grid(
@@ -702,19 +696,33 @@ impl Umbra {
         p: &Palette,
         games: &[Game],
         filtered: bool,
-        removable: bool,
         rows: Option<usize>,
     ) {
         if let Err(error) = &self.library {
             let error = error.clone();
             empty_state(ui, p, "Library unavailable", &error, None);
         } else if games.is_empty() && filtered {
+            let empty_epic = self.platform == Some(Platform::Epic)
+                && self.search.trim().is_empty()
+                && !self.favorites_only;
             if empty_state(
                 ui,
                 p,
-                "No matching games",
-                "Try a different search or clear your filters.",
-                Some("Clear filters"),
+                if empty_epic {
+                    "No installed Epic games found"
+                } else {
+                    "No matching games"
+                },
+                if empty_epic {
+                    "Install a game in the Epic Games Launcher, then click Find games."
+                } else {
+                    "Try a different search or clear your filters."
+                },
+                if empty_epic {
+                    None
+                } else {
+                    Some("Clear filters")
+                },
             ) {
                 self.search.clear();
                 self.platform = None;
@@ -749,15 +757,15 @@ impl Umbra {
                     ui.spacing_mut().item_spacing.x = gap;
                     for game in row {
                         ui.push_id(&game.id, |ui| {
-                            let action = ui
+                            let clicked = ui
                                 .allocate_ui_with_layout(
                                     vec2(width, 1.0),
                                     Layout::top_down(Align::Min),
-                                    |ui| game_card(ui, p, &self.artwork, game, width, removable),
+                                    |ui| game_card(ui, p, &self.artwork, game, width),
                                 )
                                 .inner;
-                            if let Some(action) = action {
-                                self.handle_game(action, game);
+                            if clicked {
+                                self.open_game_profile(game);
                             }
                         });
                     }
@@ -1122,6 +1130,7 @@ impl Umbra {
                 match result {
                     Ok(()) => {
                         self.page = Page::Library;
+                        self.selected_game = None;
                         self.search.clear();
                         self.platform = None;
                         self.favorites_only = false;
@@ -1203,7 +1212,7 @@ impl Umbra {
                     // A store link starts the store, not the game, so there is no game
                     // process to boost or wait on.
                     if !game.via_store() {
-                        if self.preferences.boost_games {
+                        if self.preferences.boost_games || game.boost_on_launch {
                             self.tools.start_game_boost(child.id());
                         }
                         self.children.push(child);
@@ -1258,7 +1267,7 @@ impl eframe::App for Umbra {
         self.topbar(ctx, &p);
         CentralPanel::default().frame(Frame::new()).show(ctx, |ui| {
             ScrollArea::vertical()
-                .id_salt(self.page.title())
+                .id_salt((self.page.title(), self.selected_game.as_deref()))
                 .auto_shrink([false; 2])
                 .show(ui, |ui| {
                     Frame::new()
@@ -1561,126 +1570,81 @@ pub(crate) fn split_row(ui: &mut Ui, p: &Palette, left: &str, right: &str) {
     );
 }
 
-fn game_card(
-    ui: &mut Ui,
-    p: &Palette,
-    art: &Artwork,
-    game: &Game,
-    width: f32,
-    removable: bool,
-) -> Option<GameAction> {
-    let mut action = None;
-    let mut prepared = Frame::new()
-        .fill(p.glass)
-        .stroke(Stroke::new(1.0_f32, p.line))
-        .corner_radius(20)
-        .begin(ui);
-    {
-        let ui = &mut prepared.content_ui;
-        // The frame's 1px stroke sits outside the content on both sides.
-        let width = width - 2.0;
-        ui.set_width(width);
-        let (cover, _) =
-            ui.allocate_exact_size(vec2(width, (width * 0.58).round()), Sense::hover());
-        artwork::paint_fill(
-            ui.painter(),
-            art.cover(game.art),
-            cover,
-            widgets::top_corners(20),
+fn game_card(ui: &mut Ui, p: &Palette, art: &Artwork, game: &Game, width: f32) -> bool {
+    let cover_height = (width * 0.58).round();
+    let (rect, response) = ui.allocate_exact_size(vec2(width, cover_height + 68.0), Sense::click());
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::WidgetType::Button,
+            true,
+            format!("{} · {} game profile", game.title, game.platform.label()),
+        )
+    });
+    let active = response.hovered() || response.has_focus();
+    let painter = ui.painter();
+    painter.rect_filled(rect, 19, if active { p.glass_strong } else { p.glass });
+    let cover = Rect::from_min_size(rect.min + vec2(1.0, 1.0), vec2(width - 2.0, cover_height));
+    artwork::paint_fill(
+        painter,
+        art.cover(game.art),
+        cover,
+        widgets::top_corners(18),
+    );
+    widgets::tag(painter, cover.min + vec2(12.0, 12.0), game.platform.label());
+    if game.favorite {
+        widgets::paint_icon(
+            painter,
+            Rect::from_min_size(
+                pos2(cover.max.x - 32.0, cover.min.y + 14.0),
+                vec2(16.0, 16.0),
+            ),
+            Icon::StarFilled,
+            p.accent,
         );
-        widgets::tag(
-            ui.painter(),
-            cover.min + vec2(12.0, 12.0),
-            game.platform.label(),
-        );
-        let star = Rect::from_min_size(
-            pos2(cover.max.x - 44.0, cover.min.y + 12.0),
-            vec2(32.0, 32.0),
-        );
-        let response = ui
-            .interact(star, ui.id().with("favourite"), Sense::click())
-            .on_hover_text(if game.favorite {
-                "Remove from favourites"
-            } else {
-                "Add to favourites"
-            })
-            .on_hover_cursor(CursorIcon::PointingHand);
-        widgets::paint_icon_button(
-            ui,
-            p,
-            star,
-            &response,
-            if game.favorite {
-                Icon::StarFilled
-            } else {
-                Icon::Star
-            },
-            if game.favorite {
-                p.accent
-            } else {
-                Color32::from_gray(232)
-            },
-            Color32::from_rgba_premultiplied(0, 0, 0, 130),
-        );
-        if response.clicked() {
-            action = Some(GameAction::Favorite);
-        }
-        Frame::new()
-            .inner_margin(Margin {
-                left: 14,
-                right: 14,
-                top: 12,
-                bottom: 14,
-            })
-            .show(ui, |ui| {
-                ui.set_width(width - 28.0);
-                ui.add(Label::new(strong(&game.title, 15.5, p.text)).truncate())
-                    .on_hover_text(&game.title);
-                let meta = match game.last_played {
-                    Some(time) => format!("Played {}", time_ago(time)),
-                    None => "Not played yet".to_owned(),
-                };
-                ui.label(text(meta, 12.5, p.muted));
-                ui.add_space(10.0);
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    let play_width = ui.available_width() - if removable { 48.0 } else { 0.0 };
-                    if widgets::pill(
-                        ui,
-                        p,
-                        "Play",
-                        Some(Icon::Play),
-                        Kind::Soft,
-                        Size::Normal,
-                        Some(play_width),
-                    )
-                    .clicked()
-                    {
-                        action = Some(GameAction::Play);
-                    }
-                    if removable
-                        && widgets::icon_button(
-                            ui,
-                            p,
-                            Icon::Trash,
-                            40.0,
-                            p.muted,
-                            Color32::from_white_alpha(16),
-                        )
-                        .on_hover_text("Remove from library")
-                        .clicked()
-                    {
-                        action = Some(GameAction::Remove);
-                    }
-                });
-            });
     }
-    let bounds = prepared.content_ui.min_rect();
-    if prepared.content_ui.rect_contains_pointer(bounds) {
-        prepared.frame.stroke = Stroke::new(1.0_f32, Color32::from_white_alpha(70));
-    }
-    prepared.end(ui);
-    action
+    let title = truncated(ui, &game.title, semibold(16.0), p.text, width - 51.0);
+    painter.galley(
+        pos2(rect.left() + 14.0, cover.bottom() + 12.0),
+        title,
+        p.text,
+    );
+    let meta = match game.last_played {
+        Some(time) => format!("Played {}", time_ago(time)),
+        None => "Not played yet".into(),
+    };
+    painter.text(
+        pos2(rect.left() + 14.0, cover.bottom() + 40.0),
+        Align2::LEFT_TOP,
+        meta,
+        regular(12.0),
+        p.muted,
+    );
+    widgets::paint_icon(
+        painter,
+        Rect::from_min_size(
+            pos2(rect.right() - 31.0, cover.bottom() + 22.0),
+            vec2(17.0, 17.0),
+        ),
+        Icon::Arrow,
+        if active { p.accent } else { p.faint },
+    );
+    painter.rect_stroke(
+        rect,
+        19,
+        Stroke::new(
+            1.0_f32,
+            if active {
+                p.accent.gamma_multiply(0.65)
+            } else {
+                p.line
+            },
+        ),
+        StrokeKind::Inside,
+    );
+    response
+        .on_hover_cursor(CursorIcon::PointingHand)
+        .on_hover_text(&game.title)
+        .clicked()
 }
 
 fn theme_tile(
