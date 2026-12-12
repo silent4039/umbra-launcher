@@ -14,6 +14,7 @@ mod mods;
 mod monitor;
 mod network;
 mod paths;
+mod placeholder;
 mod tasks;
 mod theme;
 mod tools;

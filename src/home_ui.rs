@@ -193,30 +193,49 @@ impl Umbra {
         }
         let game = &featured[index];
         let download = self.preferences.cover_art;
-        let cover = self
-            .covers
-            .get(ui.ctx(), game, download)
+        let art = self.covers.art(ui.ctx(), game, download);
+        let cover = art
+            .and_then(|art| art.cover.as_ref())
+            .filter(|cover| cover.is_tall())
             .map(|cover| (cover.texture.clone(), cover.backdrop.clone(), cover.aspect));
+        let hero = art
+            .and_then(|art| art.hero.as_ref())
+            .map(|hero| hero.texture.clone());
+        let backdrop = art
+            .and_then(crate::covers::GameArt::backdrop)
+            .map(|found| found.backdrop.clone());
+        let logo = art
+            .and_then(|art| art.logo.as_ref())
+            .map(|logo| (logo.texture.clone(), logo.aspect));
 
         let painter = ui.painter().clone();
         painter.rect_filled(rect, HERO_RADIUS, Color32::from_gray(12));
         let art_alpha = 0.35 + 0.65 * ease(fade);
-        match &cover {
-            Some((_, backdrop, _)) => {
+        match (&hero, &backdrop) {
+            // A real banner fills the whole hero.
+            (Some(hero), _) => {
+                tinted_fill(&painter, hero, rect, HERO_RADIUS, art_alpha);
+                painter.rect_filled(rect, HERO_RADIUS, Color32::from_black_alpha(40));
+            }
+            (None, Some(backdrop)) => {
                 tinted_fill(&painter, backdrop, rect, HERO_RADIUS, art_alpha);
                 painter.rect_filled(rect, HERO_RADIUS, Color32::from_black_alpha(70));
             }
-            None if self.preferences.background_effects => {
-                artwork::paint_drifting(
-                    &painter,
-                    &self.artwork.hero,
-                    rect,
-                    HERO_RADIUS,
-                    self.background_seconds,
-                );
-            }
-            None => {
-                painter.rect_filled(rect, HERO_RADIUS, p.glass_strong);
+            (None, None) => {
+                // No art at all: a banner in the game's own colours.
+                let mut faded = painter.clone();
+                faded.set_opacity(art_alpha);
+                crate::placeholder::paint_base(&faded, rect, HERO_RADIUS, &game.title, None);
+                if self.preferences.background_effects {
+                    faded.set_opacity(art_alpha * 0.3);
+                    artwork::paint_drifting(
+                        &faded,
+                        &self.artwork.hero,
+                        rect,
+                        HERO_RADIUS,
+                        self.background_seconds,
+                    );
+                }
             }
         }
         left_shade(&painter, rect, 200);
@@ -248,11 +267,16 @@ impl Umbra {
                 }
                 .as_shape(art, CornerRadius::same(16)),
             );
-            let texture = cover.as_ref().map_or_else(
-                || self.artwork.cover(game.art).clone(),
-                |(texture, _, _)| texture.clone(),
-            );
-            tinted_fill(&painter, &texture, art, 16, ease(fade));
+            match &cover {
+                Some((texture, _, _)) => tinted_fill(&painter, texture, art, 16, ease(fade)),
+                None => {
+                    // No box art: draw one from the game's other art and name.
+                    let mut faded = painter.clone();
+                    faded.set_opacity(ease(fade));
+                    let art_found = self.covers.art(ui.ctx(), game, download);
+                    crate::placeholder::paint_cover(&faded, art, 16, &game.title, art_found);
+                }
+            }
             painter.rect_stroke(
                 art,
                 16,
@@ -286,16 +310,30 @@ impl Umbra {
         });
         info.add_space(14.0);
         let title_size = if width > 1000.0 { 50.0 } else { 40.0 };
-        info.add(
-            Label::new(
-                RichText::new(&game.title)
-                    .font(display(title_size))
-                    .extra_letter_spacing(widgets::tracking(title_size))
-                    .color(Color32::WHITE),
+        if let Some((logo, aspect)) = &logo {
+            // The game's own wordmark in place of the typed title.
+            let height = if width > 1000.0 { 120.0 } else { 92.0 };
+            let size = vec2(
+                (height * aspect).min(info.available_width().min(460.0)),
+                height,
+            );
+            let (slot, response) = info.allocate_exact_size(size, Sense::hover());
+            let mut faded = info.painter().clone();
+            faded.set_opacity(ease(fade));
+            crate::placeholder::paint_contained(&faded, logo, *aspect, slot);
+            response.on_hover_text(&game.title);
+        } else {
+            info.add(
+                Label::new(
+                    RichText::new(&game.title)
+                        .font(display(title_size))
+                        .extra_letter_spacing(widgets::tracking(title_size))
+                        .color(Color32::WHITE),
+                )
+                .truncate(),
             )
-            .truncate(),
-        )
-        .on_hover_text(&game.title);
+            .on_hover_text(&game.title);
+        }
         info.add_space(6.0);
         let detail = match game.last_played {
             Some(time) => format!(

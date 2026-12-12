@@ -4,8 +4,9 @@
 use super::{GameAction, Umbra, empty_state, text, time_ago, truncated};
 use crate::artwork;
 use crate::library::{Game, Platform};
+use crate::placeholder;
 use crate::theme::Palette;
-use crate::widgets::{self, Icon, Kind, Size, display, regular, semibold};
+use crate::widgets::{self, Icon, Kind, Size, regular, semibold};
 use eframe::egui::{
     self, Align, Align2, Color32, CursorIcon, Id, Layout, Mesh, Rect, Sense, Stroke, StrokeKind,
     TextEdit, Ui, pos2, vec2,
@@ -342,7 +343,7 @@ impl Umbra {
         // Lift slightly on hover.
         let rect = rect.translate(vec2(0.0, -3.0 * hover));
         let download = self.preferences.cover_art;
-        let cover = self.covers.get(ui.ctx(), game, download);
+        let art = self.covers.art(ui.ctx(), game, download);
         let painter = ui.painter();
         // A soft shadow so lifted tiles float over the glass.
         if hover > 0.0 {
@@ -352,40 +353,8 @@ impl Umbra {
                 Color32::from_black_alpha((70.0 * hover) as u8),
             );
         }
-        let mut show_title = true;
-        match cover {
-            Some(cover) if cover.is_tall() => {
-                artwork::paint_fill(painter, &cover.texture, rect, RADIUS);
-                show_title = false;
-            }
-            Some(cover) => {
-                artwork::paint_fill(painter, self.artwork.cover(game.art), rect, RADIUS);
-                painter.rect_filled(rect, RADIUS, Color32::from_black_alpha(110));
-                // Wide or square art sits in the middle of the tile.
-                let fit = (width - 28.0) / cover.aspect.max(0.1);
-                let size = if fit > height * 0.55 {
-                    vec2(height * 0.55 * cover.aspect, height * 0.55)
-                } else {
-                    vec2(width - 28.0, fit)
-                };
-                let art = Rect::from_center_size(rect.center() - vec2(0.0, height * 0.08), size);
-                artwork::paint_fill(painter, &cover.texture, art, 8);
-            }
-            None => {
-                artwork::paint_fill(painter, self.artwork.cover(game.art), rect, RADIUS);
-            }
-        }
-        if show_title {
-            shade(painter, rect, 0.45, 210);
-            let galley = painter.layout(
-                game.title.clone(),
-                display(20.0),
-                Color32::from_gray(245),
-                width - 28.0,
-            );
-            let at = pos2(rect.left() + 14.0, rect.bottom() - 16.0 - galley.size().y);
-            painter.galley(at, galley, Color32::from_gray(245));
-        }
+        // Real box art when there is some, otherwise one drawn from the game's other art.
+        placeholder::paint_cover_or_real(painter, rect, RADIUS, &game.title, art);
         if hover > 0.0 {
             shade(painter, rect, 0.55, (150.0 * hover) as u8);
         }
@@ -486,7 +455,7 @@ impl Umbra {
             .ctx()
             .animate_bool_with_time(response.id.with("hover"), hovered, 0.12);
         let download = self.preferences.cover_art;
-        let cover = self.covers.get(ui.ctx(), game, download);
+        let art = self.covers.art(ui.ctx(), game, download);
         let painter = ui.painter();
         painter.rect_filled(rect, 16, p.glass.lerp_to_gamma(p.glass_strong, hover));
         painter.rect_stroke(
@@ -499,11 +468,16 @@ impl Umbra {
             StrokeKind::Inside,
         );
         let thumb = Rect::from_min_size(rect.min + vec2(10.0, 8.0), vec2(40.0, 60.0));
-        match cover {
-            Some(cover) if cover.is_tall() => {
-                artwork::paint_fill(painter, &cover.texture, thumb, 8);
+        match art
+            .and_then(|art| art.cover.as_ref())
+            .filter(|cover| cover.is_tall())
+        {
+            Some(cover) => artwork::paint_fill(painter, &cover.texture, thumb, 8),
+            None => {
+                placeholder::paint_base(painter, thumb, 8, &game.title, art);
+                let icon = Rect::from_center_size(thumb.center(), vec2(30.0, 30.0));
+                placeholder::paint_icon(painter, icon, 7, &game.title, art);
             }
-            _ => artwork::paint_fill(painter, self.artwork.cover(game.art), thumb, 8),
         }
         let title = truncated(ui, &game.title, semibold(15.5), p.text, width - 330.0);
         painter.galley(pos2(thumb.right() + 16.0, rect.top() + 18.0), title, p.text);

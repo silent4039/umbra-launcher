@@ -17,18 +17,24 @@ impl Umbra {
 
     pub(super) fn game_profile(&mut self, ui: &mut Ui, p: &Palette, game: &Game) {
         let download = self.preferences.cover_art;
-        let cover = self
-            .covers
-            .get(ui.ctx(), game, download)
-            .map(|cover| (cover.texture.clone(), cover.backdrop.clone(), cover.aspect));
-        // The game's own art, blurred, sits behind the top of the page.
-        if let Some((_, backdrop, _)) = &cover {
-            let page = ui.max_rect();
-            let area = Rect::from_min_max(
-                pos2(ui.clip_rect().left(), page.top() - 20.0),
-                pos2(ui.clip_rect().right(), page.top() + 520.0),
-            );
-            paint_backdrop(ui.painter(), backdrop, area);
+        let found = self.covers.art(ui.ctx(), game, download);
+        let cover = found
+            .and_then(|art| art.cover.as_ref())
+            .filter(|cover| cover.is_tall())
+            .map(|cover| cover.texture.clone());
+        let logo = found
+            .and_then(|art| art.logo.as_ref())
+            .map(|logo| (logo.texture.clone(), logo.aspect));
+        // The game's banner, or its art blurred, sits behind the top of the page.
+        let page = ui.max_rect();
+        let area = Rect::from_min_max(
+            pos2(ui.clip_rect().left(), page.top() - 20.0),
+            pos2(ui.clip_rect().right(), page.top() + 520.0),
+        );
+        if let Some(hero) = found.and_then(|art| art.hero.as_ref()) {
+            paint_backdrop(ui.painter(), &hero.texture, area);
+        } else if let Some(backdrop) = found.and_then(crate::covers::GameArt::backdrop) {
+            paint_backdrop(ui.painter(), &backdrop.backdrop, area);
         }
 
         let width = ui.available_width();
@@ -53,20 +59,11 @@ impl Umbra {
                 .as_shape(art, egui::CornerRadius::same(14)),
             );
             match &cover {
-                Some((texture, _, aspect)) if (0.55..=0.8).contains(aspect) => {
-                    artwork::paint_fill(ui.painter(), texture, art, 14);
+                Some(texture) => artwork::paint_fill(ui.painter(), texture, art, 14),
+                None => {
+                    let found = self.covers.art(ui.ctx(), game, download);
+                    crate::placeholder::paint_cover(ui.painter(), art, 14, &game.title, found);
                 }
-                Some((texture, _, aspect)) => {
-                    artwork::paint_fill(ui.painter(), self.artwork.cover(game.art), art, 14);
-                    let fit = vec2(art.width() - 20.0, (art.width() - 20.0) / aspect.max(0.1));
-                    artwork::paint_fill(
-                        ui.painter(),
-                        texture,
-                        Rect::from_center_size(art.center(), fit),
-                        8,
-                    );
-                }
-                None => artwork::paint_fill(ui.painter(), self.artwork.cover(game.art), art, 14),
             }
             ui.painter().rect_stroke(
                 art,
@@ -87,16 +84,27 @@ impl Umbra {
                     );
                     ui.add_space(6.0);
                     let title_size = if width > 840.0 { 46.0 } else { 36.0 };
-                    ui.add(
-                        Label::new(
-                            RichText::new(&game.title)
-                                .font(display(title_size))
-                                .extra_letter_spacing(widgets::tracking(title_size))
-                                .color(Color32::WHITE),
+                    if let Some((logo, aspect)) = &logo {
+                        let height = title_size * 1.9;
+                        let size = vec2(
+                            (height * aspect).min(ui.available_width().min(420.0)),
+                            height,
+                        );
+                        let (slot, response) = ui.allocate_exact_size(size, Sense::hover());
+                        crate::placeholder::paint_contained(ui.painter(), logo, *aspect, slot);
+                        response.on_hover_text(&game.title);
+                    } else {
+                        ui.add(
+                            Label::new(
+                                RichText::new(&game.title)
+                                    .font(display(title_size))
+                                    .extra_letter_spacing(widgets::tracking(title_size))
+                                    .color(Color32::WHITE),
+                            )
+                            .truncate(),
                         )
-                        .truncate(),
-                    )
-                    .on_hover_text(&game.title);
+                        .on_hover_text(&game.title);
+                    }
                     ui.add_space(18.0);
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 10.0;

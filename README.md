@@ -59,7 +59,7 @@ Open a game from its Library card or the Home banner. The page sits over the gam
 
 The Library is a wall of cover tiles with **Games**, **Favourites** and **Recently played** tabs, its own search, a grid or list view, and **Filter and sort** (sort by recently played, name or store, filter by store, run Find games). Hover a tile to favourite it, open its menu, or press Play.
 
-Cover art comes from this PC first: Steam's own `appcache\librarycache`, the box art links in Epic's catalogue cache, and the logos inside Xbox packages. Anything else is matched by exact name against Steam's store search and fetched from Steam's image CDN. Pictures are kept in `%APPDATA%\Umbra\covers`; games with no art get an Umbra tile with their name. Turn downloads off under **Settings > Finding games > Download cover art**.
+Every game gets four kinds of art: a tall **cover** for tiles, a wide **banner** for the Home hero and the game page, a **logo** that replaces the title text, and a square **icon** for the list view. Umbra looks on this PC first: Steam's `appcache\librarycache`, the key art in Epic's catalogue cache, the splash screen and logos inside Xbox packages, GOG's `goggame-*.ico`. Then it asks free sources: Steam's image CDN (by app id, or by exact name match through Steam's store search for games from other stores) and GOG's public game API. As a last resort it pulls the icon out of the game's `.exe`. Pictures are kept in `%APPDATA%\Umbra\covers`, and missing art is retried after a week. Anything still missing is drawn by Umbra in colours picked from the game's name, using whatever real art it did find (banner, logo or icon) so no tile is ever blank. Turn downloads off under **Settings > Finding games > Download cover art**.
 
 ## Modding
 
