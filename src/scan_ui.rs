@@ -47,6 +47,7 @@ impl Umbra {
             return;
         };
         self.scanner.summary = Some(scan.summary());
+        self.covers.retry_missing();
         let hidden = self.preferences.hidden_games.clone();
         let Ok(library) = &mut self.library else {
             return;
@@ -91,28 +92,6 @@ impl Umbra {
         self.save_preferences(ctx, next);
     }
 
-    pub(crate) fn scan_button(&mut self, ui: &mut Ui, p: &Palette) {
-        let busy = self.scanner.busy();
-        let clicked = ui
-            .add_enabled_ui(!busy && self.library.is_ok(), |ui| {
-                widgets::pill(
-                    ui,
-                    p,
-                    if busy { "Scanning" } else { "Find games" },
-                    Some(Icon::Refresh),
-                    Kind::Ghost,
-                    Size::Normal,
-                    None,
-                )
-            })
-            .inner
-            .on_hover_text("Look for games from Steam, Epic, Xbox and your other stores")
-            .clicked();
-        if clicked {
-            self.start_scan(true);
-        }
-    }
-
     pub(crate) fn scan_settings(&mut self, ui: &mut Ui, p: &Palette, width: f32) {
         let mut next = self.preferences.clone();
         let mut scan = false;
@@ -132,6 +111,16 @@ impl Umbra {
                 "Look for new and removed games each time Umbra starts.",
                 |ui| {
                     widgets::switch(ui, p, &mut next.find_games);
+                },
+            );
+            divider(ui, p);
+            setting_row(
+                ui,
+                p,
+                "Download cover art",
+                "Fetch box art from Steam's image servers when a game has none on this PC.",
+                |ui| {
+                    widgets::switch(ui, p, &mut next.cover_art);
                 },
             );
             divider(ui, p);
@@ -240,6 +229,9 @@ impl Umbra {
             }
         });
         if next != self.preferences {
+            if next.cover_art != self.preferences.cover_art {
+                self.covers.retry_missing();
+            }
             self.save_preferences(ui.ctx(), next);
         }
         if scan {

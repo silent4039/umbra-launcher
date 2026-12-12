@@ -6,6 +6,7 @@
 mod app;
 mod artwork;
 mod boost;
+mod covers;
 mod detect;
 mod game_tools;
 mod library;
@@ -13,6 +14,7 @@ mod mods;
 mod monitor;
 mod network;
 mod paths;
+mod placeholder;
 mod tasks;
 mod theme;
 mod tools;

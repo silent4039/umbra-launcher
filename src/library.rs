@@ -135,6 +135,9 @@ pub struct Game {
     pub last_played: Option<u64>,
     #[serde(default)]
     pub boost_on_launch: bool,
+    /// Seconds spent in the game when Umbra started it directly.
+    #[serde(default)]
+    pub play_seconds: u64,
     /// Set when the game goes through its store instead of its exe.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub launch: Option<Launch>,
@@ -230,6 +233,8 @@ pub struct Preferences {
     pub background_motion: bool,
     /// Look for installed games from every store when Umbra starts.
     pub find_games: bool,
+    /// Download cover art for games that have none on this PC.
+    pub cover_art: bool,
     /// Extra folders where each subfolder is a game.
     pub game_folders: Vec<PathBuf>,
     /// Found games the player removed, by source, so scans leave them out.
@@ -248,6 +253,7 @@ impl Default for Preferences {
             background_effects: true,
             background_motion: true,
             find_games: true,
+            cover_art: true,
             game_folders: Vec::new(),
             hidden_games: Vec::new(),
             theme: Theme::default(),
@@ -352,6 +358,7 @@ impl Library {
             added_at: timestamp(),
             last_played: None,
             boost_on_launch: false,
+            play_seconds: 0,
             launch: None,
             source: None,
         });
@@ -413,6 +420,7 @@ impl Library {
                 added_at: timestamp(),
                 last_played: None,
                 boost_on_launch: false,
+                play_seconds: 0,
                 launch: detected.launch.clone(),
                 source: Some(detected.source.clone()),
             });
@@ -430,6 +438,11 @@ impl Library {
 
     pub fn set_launch_boost(&mut self, id: &str, enabled: bool) -> io::Result<()> {
         self.update(id, |game| game.boost_on_launch = enabled)
+    }
+
+    /// Adds a finished session to the game's play time.
+    pub fn record_session(&mut self, id: &str, seconds: u64) -> io::Result<()> {
+        self.update(id, |game| game.play_seconds += seconds)
     }
 
     pub fn record_launch(&mut self, id: &str) -> io::Result<()> {
@@ -575,6 +588,8 @@ mod tests {
         );
         library.toggle_favorite("electron-game")?;
         library.record_launch("electron-game")?;
+        library.record_session("electron-game", 90)?;
+        library.record_session("electron-game", 30)?;
         library.add("New game", Platform::Pc, Cover::Lunar, second)?;
         library.save_preferences(&Preferences {
             background_effects: false,
@@ -585,6 +600,7 @@ mod tests {
 
         let mut reopened = Library::open(directory.path().to_owned())?;
         assert_eq!(reopened.games().len(), 2);
+        assert_eq!(reopened.games()[0].play_seconds, 120);
         assert!(!reopened.games()[0].favorite);
         assert!(reopened.games()[0].last_played.is_some());
         assert!(!reopened.preferences()?.background_effects);
@@ -744,6 +760,7 @@ mod tests {
             added_at: 0,
             last_played: None,
             boost_on_launch: false,
+            play_seconds: 0,
             launch: None,
             source: None,
         };

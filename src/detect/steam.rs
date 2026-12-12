@@ -45,7 +45,7 @@ pub fn scan(env: &Env) -> Vec<Detected> {
     games
 }
 
-fn install_path(env: &Env) -> Option<PathBuf> {
+pub(super) fn install_path(env: &Env) -> Option<PathBuf> {
     let registry = [
         (Hive::CurrentUser, r"Software\Valve\Steam", "SteamPath"),
         (

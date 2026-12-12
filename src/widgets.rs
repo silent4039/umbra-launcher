@@ -50,6 +50,16 @@ pub enum Icon {
     External,
     Bolt,
     Network,
+    More,
+    List,
+    Filter,
+    Back,
+    Forward,
+    CaretDown,
+    Clock,
+    Controller,
+    Info,
+    Calendar,
 }
 
 /// Paints an icon from the bundled Phosphor set into `rect`, outlined.
@@ -96,6 +106,16 @@ impl Icon {
             Icon::Download => "\u{e20c}",
             Icon::Refresh => "\u{e036}",
             Icon::External => "\u{e5de}",
+            Icon::More => "\u{e1fe}",
+            Icon::List => "\u{e2f2}",
+            Icon::Filter => "\u{e268}",
+            Icon::Back => "\u{e138}",
+            Icon::CaretDown => "\u{e136}",
+            Icon::Forward => "\u{e13a}",
+            Icon::Clock => "\u{e19a}",
+            Icon::Controller => "\u{e26e}",
+            Icon::Info => "\u{e2ce}",
+            Icon::Calendar => "\u{e10a}",
         }
     }
 }
@@ -566,24 +586,6 @@ pub fn text_link(ui: &mut Ui, palette: &Palette, label: &str) -> Response {
     response.on_hover_cursor(CursorIcon::PointingHand)
 }
 
-/// A small translucent tag drawn on top of artwork.
-pub fn tag(painter: &Painter, at: Pos2, label: &str) {
-    let galley = painter.layout_no_wrap(label.to_owned(), semibold(11.0), Color32::from_gray(232));
-    let rect = Rect::from_min_size(at, galley.size() + vec2(18.0, 8.0));
-    painter.rect_filled(rect, 99, Color32::from_rgba_premultiplied(0, 0, 0, 130));
-    painter.galley(rect.min + vec2(9.0, 4.0), galley, Color32::from_gray(232));
-}
-
-/// Top corners rounded, bottom square: for artwork at the top of a card.
-pub fn top_corners(radius: u8) -> CornerRadius {
-    CornerRadius {
-        nw: radius,
-        ne: radius,
-        sw: 0,
-        se: 0,
-    }
-}
-
 /// A small live graph: a soft filled area under a line, scaled to `max`.
 pub fn sparkline(
     ui: &mut Ui,
@@ -867,4 +869,122 @@ pub fn resize_edges(ctx: &egui::Context) {
 /// Tighter letter spacing for large type, the way Inter Display is meant to be set.
 pub fn tracking(size: f32) -> f32 {
     if size >= 20.0 { -size * 0.022 } else { 0.0 }
+}
+
+/// A small round back or forward arrow for the title bar. Dimmed when there is
+/// nowhere to go.
+pub fn nav_arrow(
+    ui: &mut Ui,
+    palette: &Palette,
+    icon: Icon,
+    enabled: bool,
+    hint: &str,
+) -> Response {
+    let (rect, response) = ui.allocate_exact_size(
+        vec2(32.0, 32.0),
+        if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
+    );
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, hint));
+    let hover = ui
+        .ctx()
+        .animate_bool_with_time(response.id, enabled && response.hovered(), 0.12);
+    let (_, press) = motion(ui, &response, enabled, hover);
+    let painter = ui.painter();
+    painter.circle_filled(
+        rect.center(),
+        16.0 - press,
+        Color32::from_white_alpha((hover * 16.0) as u8),
+    );
+    let color = if enabled {
+        palette.muted.lerp_to_gamma(palette.text, hover)
+    } else {
+        palette.faint.gamma_multiply(0.6)
+    };
+    paint_icon_weight(
+        painter,
+        Rect::from_center_size(rect.center() + vec2(0.0, 0.0), vec2(17.0, 17.0)),
+        icon,
+        color,
+        false,
+    );
+    let response = response.on_hover_text(hint);
+    if enabled {
+        response.on_hover_cursor(CursorIcon::PointingHand)
+    } else {
+        response
+    }
+}
+
+/// A compact round action in the title bar. `primary` fills it with the accent.
+pub fn action_button(
+    ui: &mut Ui,
+    palette: &Palette,
+    icon: Icon,
+    primary: bool,
+    hint: &str,
+) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, hint));
+    let hover = ui
+        .ctx()
+        .animate_bool_with_time(response.id, response.hovered(), 0.12);
+    let (lift, press) = motion(ui, &response, true, hover);
+    let center = rect.center() - vec2(0.0, lift * 0.6);
+    let radius = 18.0 - press * 1.5;
+    let painter = ui.painter();
+    if primary {
+        painter.add(
+            egui::epaint::Shadow {
+                offset: [0, 2],
+                blur: (8.0 + hover * 10.0) as u8,
+                spread: 0,
+                color: palette.accent.gamma_multiply(0.12 + hover * 0.25),
+            }
+            .as_shape(
+                Rect::from_center_size(center, vec2(radius * 2.0, radius * 2.0)),
+                CornerRadius::same(99),
+            ),
+        );
+        painter.circle_filled(
+            center,
+            radius,
+            palette.accent.lerp_to_gamma(Color32::WHITE, hover * 0.15),
+        );
+    } else {
+        painter.circle_filled(
+            center,
+            radius,
+            Color32::from_white_alpha((12.0 + hover * 14.0) as u8),
+        );
+        painter.circle_stroke(center, radius - 0.5, Stroke::new(1.0_f32, palette.line));
+    }
+    click_ripple(
+        ui,
+        &response,
+        Rect::from_center_size(center, vec2(radius * 2.0, radius * 2.0)),
+        if primary {
+            palette.accent
+        } else {
+            palette.text
+        },
+    );
+    let color = if primary {
+        palette.on_accent
+    } else {
+        palette.muted.lerp_to_gamma(palette.text, hover)
+    };
+    paint_icon_weight(
+        ui.painter(),
+        Rect::from_center_size(center, vec2(18.0, 18.0)),
+        icon,
+        color,
+        false,
+    );
+    response
+        .on_hover_text(hint)
+        .on_hover_cursor(CursorIcon::PointingHand)
 }

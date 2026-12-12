@@ -134,7 +134,7 @@ fn ripple(u: f32, v: f32, time: f32) -> (f32, f32) {
 }
 
 /// The part of `texture` that covers `rect` without stretching.
-fn cover_uv(texture: &TextureHandle, rect: Rect) -> Rect {
+pub fn cover_uv(texture: &TextureHandle, rect: Rect) -> Rect {
     let [width, height] = texture.size();
     let texture_aspect = width as f32 / height as f32;
     let rect_aspect = rect.width() / rect.height().max(1.0);
