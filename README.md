@@ -18,6 +18,7 @@ For testing with separate data, pass an absolute folder with `cargo run --locked
 
 ## Current features
 
+- **Finds your games by itself**: installed games from Steam, Epic Games, Xbox app and Microsoft Store, GOG Galaxy, Ubisoft Connect, EA app, Battle.net, Riot Client, Rockstar Games Launcher, Amazon Games and itch.io show up in the Library on start. See below.
 - Manual game entries, four cover styles, search, platform filters, sorting, and favourites.
 - Home picks up your last played game with a big Play button, plus recent games, favourites and a live system glance.
 - **Boost**: Game Boost switches to the fastest power plan and raises the game's CPU priority when you press Play, then puts your normal plan back when the game closes. You can also pick a power plan (including unlocking Ultimate Performance), turn Windows Game Mode on or off, close memory-heavy apps and clear old temp files.
@@ -25,6 +26,28 @@ For testing with separate data, pass an absolute folder with `cargo run --locked
 - **System**: processor, memory and uptime facts, live CPU, memory and network graphs, per-core load, storage space per drive and the apps using the most memory or CPU, with a button to close them. Windows essentials are never offered for closing.
 - A local profile with a name and sidebar display name, eight colour themes, and three panel transparency levels in Settings.
 - Mods: search Nexus Mods and Thunderstore for a library game, install in one click, switch mods on and off, check for updates and remove them. See below.
+
+## Finding games
+
+Each time Umbra starts (and when you press **Find games** in the Library) it looks for installed games on a background thread and adds new ones to the Library. Uninstalled games drop out again, unless their drive is just unplugged. Games you added yourself are never touched.
+
+| Store | Where Umbra looks | How Play starts it |
+| --- | --- | --- |
+| Steam | `libraryfolders.vdf` and every `appmanifest_*.acf` in each library | `steam://rungameid/<id>` |
+| Epic Games | `.item` manifests in `%ProgramData%\Epic\EpicGamesLauncher\Data\Manifests` (DLC skipped) | Epic launcher link |
+| Xbox / Microsoft Store | `MicrosoftGame.config` in each drive's `XboxGames` folder (or the folder in `.GamingRoot`) | `shell:AppsFolder\<package>!<app>` |
+| GOG Galaxy | `HKLM\SOFTWARE\WOW6432Node\GOG.com\Games` | the game's exe |
+| Ubisoft Connect | `HKLM\...\Ubisoft\Launcher\Installs` | `uplay://launch/<id>/0` |
+| EA app | `__Installer\installerdata.xml` under `EA Games` folders and EA's installed-app entries | the game's exe |
+| Battle.net | Blizzard's installed-app entries | `Battle.net.exe --exec="launch <code>"` |
+| Riot Client | `%ProgramData%\Riot Games\Metadata\*.product_settings.yaml` | `RiotClientServices.exe --launch-product=...` |
+| Rockstar | Rockstar's installed-app entries | the game's `Play*.exe` |
+| Amazon Games | installed-app entries made by Amazon Game Remover | `amazon-games://play/<id>` |
+| itch.io | `%APPDATA%\itch\apps` | the game's exe |
+
+Games you downloaded yourself go in **Settings > Finding games > Game folders**: each folder inside a chosen folder is one game, and Umbra picks its main `.exe` (skipping installers, crash reporters, redistributables and anti-cheat helpers). Folders a store already owns are skipped so nothing shows twice. Removing a found game from the Library keeps it out of later scans; **Bring back** in Settings undoes that.
+
+Store-launched games skip Game Boost's priority raise for now, because the process Umbra starts is the store, not the game.
 
 ## Modding
 
@@ -45,11 +68,11 @@ Filter your saved locations by country. Use **Check pings** to measure the serve
 
 Your Umbra profile in **Settings** is local to this PC. Account sign-in and subscription management are planned.
 
-Automatic game detection, downloads, playtime totals, and editable per-game profiles are planned for future stages. They are listed under Coming soon in the sidebar.
+Downloads, playtime totals, and editable per-game profiles are planned for future stages. They are listed under Coming soon in the sidebar.
 
 ## Development
 
-`src/app.rs` implements the interface with [egui and eframe](https://docs.rs/eframe/0.33.3/eframe/), `src/widgets.rs` holds the pill buttons, chips, switches and painted line icons, and `src/theme.rs` defines the colour themes. `src/artwork.rs` generates the grayscale artwork, `src/library.rs` manages launcher data and starts games, and `src/monitor.rs` samples hardware usage. `src/tools.rs` draws Boost, Network and System. `src/boost.rs` handles Windows performance commands, `src/network.rs` handles region pings and DNS, and `src/vpn.rs` connects to the [Windows VPN client](https://learn.microsoft.com/en-us/windows/win32/api/rasdlg/nf-rasdlg-rasdialdlgw) and measures VPN server latency. `src/mods/` handles mod searches, downloads, unpacking and deployment.
+`src/app.rs` implements the interface with [egui and eframe](https://docs.rs/eframe/0.33.3/eframe/). The library and game launch configuration live in `src/library.rs`, while `src/detect/` and `src/scan_ui.rs` find installed games in the background. `src/boost.rs` handles Windows performance commands, `src/network.rs` handles region pings and DNS, and `src/vpn.rs` connects to the [Windows VPN client](https://learn.microsoft.com/en-us/windows/win32/api/rasdlg/nf-rasdlg-rasdialdlgw) and measures VPN server latency. `src/mods/` handles mod searches, downloads, unpacking and deployment.
 
 ```powershell
 cargo fmt --check

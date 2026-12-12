@@ -16,6 +16,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[path = "mods_ui.rs"]
 mod mods_ui;
+#[path = "scan_ui.rs"]
+mod scan_ui;
 
 const BASE: Color32 = Color32::from_gray(10);
 const DIALOG_WIDTH: f32 = 440.0;
@@ -104,6 +106,7 @@ pub struct Umbra {
     pub(crate) vpn: crate::vpn_ui::VpnUi,
     profile_draft: LocalProfile,
     mods: mods_ui::ModsUi,
+    pub(crate) scanner: scan_ui::Scanner,
 }
 
 impl Umbra {
@@ -129,7 +132,7 @@ impl Umbra {
             .ok()
             .map(|library| library.directory().to_owned());
         let custom_directory = std::env::args_os().any(|arg| arg == "--user-data-dir");
-        Self {
+        let mut umbra = Self {
             mods: mods_ui::ModsUi::new(ctx, data_directory, custom_directory),
             artwork: Artwork::new(ctx),
             monitor: Monitor::new(),
@@ -147,7 +150,12 @@ impl Umbra {
             children: Vec::new(),
             tools: crate::tools::Tools::default(),
             vpn: crate::vpn_ui::VpnUi::default(),
+            scanner: scan_ui::Scanner::default(),
+        };
+        if umbra.preferences.find_games {
+            umbra.start_scan(false);
         }
+        umbra
     }
 
     fn palette(&self) -> Palette {
@@ -639,7 +647,7 @@ impl Umbra {
             .filter(|platform| self.games().iter().any(|game| game.platform == *platform))
             .collect();
         ui.horizontal(|ui| {
-            let segment_width = 150.0;
+            let segment_width = 290.0;
             ui.allocate_ui_with_layout(
                 vec2(ui.available_width() - segment_width - 16.0, 40.0),
                 Layout::left_to_right(Align::Center).with_main_wrap(true),
@@ -679,6 +687,8 @@ impl Umbra {
                     &mut self.sort_by_title,
                     &[(false, "Recent"), (true, "A–Z")],
                 );
+                ui.add_space(10.0);
+                self.scan_button(ui, p);
             });
         });
         ui.add_space(18.0);
@@ -710,12 +720,20 @@ impl Umbra {
                 self.platform = None;
                 self.favorites_only = false;
             }
+        } else if games.is_empty() && self.scanner.busy() {
+            empty_state(
+                ui,
+                p,
+                "Looking for your games",
+                "Checking Steam, Epic Games, Xbox and your other stores.",
+                None,
+            );
         } else if games.is_empty() {
             if empty_state(
                 ui,
                 p,
                 "Your library is empty",
-                "Add a game and it will show up here, ready to launch.",
+                "Umbra found no installed games. Add one yourself, or add a game folder in Settings.",
                 Some("Add your first game"),
             ) {
                 self.open_add_dialog();
@@ -812,6 +830,8 @@ impl Umbra {
             );
         });
         ui.add_space(16.0);
+        self.scan_settings(ui, p, width);
+        ui.add_space(16.0);
         self.mods_settings(ui, p, width);
         ui.add_space(16.0);
         section(ui, p, width, |ui| {
@@ -842,6 +862,13 @@ impl Umbra {
                 },
             );
         });
+        // Profile and discovery settings save independently.
+        let next = Preferences {
+            theme: next.theme,
+            glass: next.glass,
+            background_effects: next.background_effects,
+            ..self.preferences.clone()
+        };
         if next != self.preferences {
             self.save_preferences(ui.ctx(), next);
         }
@@ -1119,7 +1146,11 @@ impl Umbra {
                     ui.label(RichText::new(format!("Remove {}?", game.title)).font(display(22.0)).color(p.text));
                     ui.add_space(6.0);
                     ui.label(text(
-                        "It will be removed from your Umbra library. The game itself stays installed.",
+                        if game.source.is_some() {
+                            "It will be removed from your Umbra library and scans will leave it out. The game itself stays installed."
+                        } else {
+                            "It will be removed from your Umbra library. The game itself stays installed."
+                        },
                         13.5,
                         p.muted,
                     ));
@@ -1133,7 +1164,12 @@ impl Umbra {
             if confirm {
                 if let Ok(library) = &mut self.library {
                     match library.remove(&game.id) {
-                        Ok(()) => self.notify(format!("Removed {} from your library.", game.title)),
+                        Ok(()) => {
+                            if let Some(source) = &game.source {
+                                self.hide_found_game(ctx, source);
+                            }
+                            self.notify(format!("Removed {} from your library.", game.title));
+                        }
                         Err(error) => self.notify(error.to_string()),
                     }
                 }
@@ -1164,10 +1200,14 @@ impl Umbra {
             GameAction::Remove => self.removing = Some(game.clone()),
             GameAction::Play => match game.spawn() {
                 Ok(child) => {
-                    if self.preferences.boost_games {
-                        self.tools.start_game_boost(child.id());
+                    // A store link starts the store, not the game, so there is no game
+                    // process to boost or wait on.
+                    if !game.via_store() {
+                        if self.preferences.boost_games {
+                            self.tools.start_game_boost(child.id());
+                        }
+                        self.children.push(child);
                     }
-                    self.children.push(child);
                     match library.record_launch(&game.id) {
                         Ok(()) => self.notify(format!("Launching {}…", game.title)),
                         Err(error) => self.notify(format!(
@@ -1202,6 +1242,7 @@ impl eframe::App for Umbra {
             }
         }
         self.poll_mods(ctx);
+        self.poll_scan(ctx);
         ctx.request_repaint_after(self.monitor.tick());
         self.poll_tools(ctx);
         self.poll_vpn(ctx);
