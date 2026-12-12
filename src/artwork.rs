@@ -1,6 +1,8 @@
 use eframe::egui::{
-    self, Color32, ColorImage, CornerRadius, IconData, Painter, Rect, TextureHandle,
-    TextureOptions, pos2,
+    self, Color32, ColorImage, CornerRadius, IconData, Painter, Rect, Shape, TextureHandle,
+    TextureOptions,
+    epaint::{Mesh, Vertex},
+    pos2,
 };
 
 use crate::library::Cover;
@@ -55,10 +57,88 @@ pub fn paint_fill(
     rect: Rect,
     radius: impl Into<CornerRadius>,
 ) {
+    let uv = cover_uv(texture, rect);
+    painter.add(
+        egui::epaint::RectShape::filled(rect, radius, Color32::WHITE)
+            .with_texture(texture.id(), uv),
+    );
+}
+
+/// Paints a texture over `rect` (no rounded corners) through a gently
+/// rippling mesh, so the waves look like they slowly flow. `time` is in seconds.
+pub fn paint_flowing(painter: &Painter, texture: &TextureHandle, rect: Rect, time: f32) {
+    const COLUMNS: usize = 28;
+    const ROWS: usize = 16;
+    let crop = cover_uv(texture, rect);
+    // Keep a margin inside the texture so the ripple never samples past its edge.
+    let margin = 0.035;
+    let inner = Rect::from_min_max(
+        crop.lerp_inside(egui::vec2(margin, margin)),
+        crop.lerp_inside(egui::vec2(1.0 - margin, 1.0 - margin)),
+    );
+    let mut mesh = Mesh::with_texture(texture.id());
+    for row in 0..=ROWS {
+        for column in 0..=COLUMNS {
+            let u = column as f32 / COLUMNS as f32;
+            let v = row as f32 / ROWS as f32;
+            let (du, dv) = ripple(u, v, time);
+            let position = rect.lerp_inside(egui::vec2(u, v));
+            let uv = inner.lerp_inside(egui::vec2(u + du, v + dv));
+            mesh.vertices.push(Vertex {
+                pos: position,
+                uv,
+                color: Color32::WHITE,
+            });
+        }
+    }
+    let stride = COLUMNS as u32 + 1;
+    for row in 0..ROWS as u32 {
+        for column in 0..COLUMNS as u32 {
+            let a = row * stride + column;
+            mesh.add_triangle(a, a + 1, a + stride);
+            mesh.add_triangle(a + 1, a + stride + 1, a + stride);
+        }
+    }
+    painter.add(Shape::mesh(mesh));
+}
+
+/// Paints a texture with rounded corners, slowly panning and breathing in scale.
+pub fn paint_drifting(
+    painter: &Painter,
+    texture: &TextureHandle,
+    rect: Rect,
+    radius: impl Into<CornerRadius>,
+    time: f32,
+) {
+    let crop = cover_uv(texture, rect);
+    let zoom = 0.93 - 0.025 * (time * 0.11).sin();
+    let center = crop.center()
+        + egui::vec2(
+            0.022 * (time * 0.07).sin() * crop.width(),
+            0.02 * (time * 0.053 + 1.3).sin() * crop.height(),
+        );
+    let uv = Rect::from_center_size(center, crop.size() * zoom);
+    painter.add(
+        egui::epaint::RectShape::filled(rect, radius, Color32::WHITE)
+            .with_texture(texture.id(), uv),
+    );
+}
+
+/// How far each point of the background drifts, as a fraction of the texture.
+/// Long, slow, overlapping sine waves read as liquid rather than wobble.
+fn ripple(u: f32, v: f32, time: f32) -> (f32, f32) {
+    let du =
+        0.018 * (v * 2.6 + time * 0.21).sin() + 0.009 * (u * 3.1 - time * 0.13 + v * 1.7).sin();
+    let dv = 0.022 * (u * 2.2 - time * 0.17).sin() + 0.01 * (v * 3.7 + time * 0.11 + u).sin();
+    (du, dv)
+}
+
+/// The part of `texture` that covers `rect` without stretching.
+fn cover_uv(texture: &TextureHandle, rect: Rect) -> Rect {
     let [width, height] = texture.size();
     let texture_aspect = width as f32 / height as f32;
     let rect_aspect = rect.width() / rect.height().max(1.0);
-    let uv = if rect_aspect > texture_aspect {
+    if rect_aspect > texture_aspect {
         let visible = texture_aspect / rect_aspect;
         Rect::from_min_max(
             pos2(0.0, 0.5 - visible / 2.0),
@@ -70,11 +150,7 @@ pub fn paint_fill(
             pos2(0.5 - visible / 2.0, 0.0),
             pos2(0.5 + visible / 2.0, 1.0),
         )
-    };
-    painter.add(
-        egui::epaint::RectShape::filled(rect, radius, Color32::WHITE)
-            .with_texture(texture.id(), uv),
-    );
+    }
 }
 
 fn texture(

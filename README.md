@@ -1,6 +1,6 @@
 # Umbra
 
-Umbra is a native Windows gaming launcher written in Rust. Translucent glass panels sit over a soft, flowing background. Pick a colour theme, how see-through the panels are, and whether the background waves show in Settings.
+Umbra is a native Windows gaming launcher written in Rust. Translucent glass panels sit over a soft background whose waves slowly drift, and Umbra draws its own title bar so the window reads as one surface. Pick a colour theme, how see-through the panels are, and whether the background waves show and move in Settings.
 
 ## Run locally
 
@@ -23,7 +23,7 @@ For testing with separate data, pass an absolute folder with `cargo run --locked
 - **Boost**: Game Boost switches to the fastest power plan and raises the game's CPU priority when you press Play, then puts your normal plan back when the game closes. You can also pick a power plan (including unlocking Ultimate Performance), turn Windows Game Mode on or off, close memory-heavy apps and clear old temp files.
 - **Network**: live ping, jitter and loss to eight cloud regions that game servers run in, download and upload graphs, a DNS speed test with one-click switching to Cloudflare, Google or Quad9, and DNS cache flushing. Connect the free Cloudflare WARP VPN in one click (Umbra installs it with winget if needed), or bring your own WireGuard tunnel.
 - **System**: processor, memory and uptime facts, live CPU, memory and network graphs, per-core load, storage space per drive and the apps using the most memory or CPU, with a button to close them. Windows essentials are never offered for closing.
-- Eight colour themes and three panel transparency levels in Settings.
+- Eight colour themes, three panel transparency levels, and background waves that can drift or stay still, in Settings. The animation pauses when Umbra is not the focused window.
 - Mods: search Nexus Mods and Thunderstore for a library game, install in one click, switch mods on and off, check for updates and remove them. See below.
 
 ## Modding
@@ -43,7 +43,9 @@ Automatic game detection, downloads, playtime totals, and editable per-game prof
 
 ## Development
 
-`src/app.rs` implements the interface with [egui and eframe](https://docs.rs/eframe/0.33.3/eframe/), `src/widgets.rs` holds the pill buttons, chips, switches and painted line icons, and `src/theme.rs` defines the colour themes. `src/artwork.rs` generates the grayscale artwork, `src/library.rs` manages launcher data and starts games, and `src/monitor.rs` samples hardware usage and keeps a minute of history for the graphs. `src/tools.rs` draws the Boost, Network and System pages. The Windows commands behind them live in `src/boost.rs` (power plans, Game Mode, priority, cleanup) and `src/network.rs` (region pings, DNS, WARP and WireGuard), and run on background threads through `src/tasks.rs` so the window never freezes. `src/mods/` holds modding: `nexus.rs` and `thunderstore.rs` talk to the mod sites, `deploy.rs` unpacks and arranges archives, `store.rs` switches mods on and off safely, and `worker.rs` runs all of it off the UI thread. `src/mods_ui.rs` draws the Mods page.
+`src/app.rs` implements the interface with [egui and eframe](https://docs.rs/eframe/0.33.3/eframe/), `src/widgets.rs` holds the pill buttons, chips, switches, icons and the custom window controls, and `src/theme.rs` defines the colour themes. `src/artwork.rs` generates the grayscale artwork, `src/library.rs` manages launcher data and starts games, and `src/monitor.rs` samples hardware usage and keeps a minute of history for the graphs. `src/tools.rs` draws the Boost, Network and System pages. The Windows commands behind them live in `src/boost.rs` (power plans, Game Mode, priority, cleanup) and `src/network.rs` (region pings, DNS, WARP and WireGuard), and run on background threads through `src/tasks.rs` so the window never freezes. `src/mods/` holds modding: `nexus.rs` and `thunderstore.rs` talk to the mod sites, `deploy.rs` unpacks and arranges archives, `store.rs` switches mods on and off safely, and `worker.rs` runs all of it off the UI thread. `src/mods_ui.rs` draws the Mods page.
+
+Text uses the bundled [Inter](https://rsms.me/inter/) typeface and icons come from [Phosphor](https://phosphoricons.com/), both trimmed to the characters Umbra uses and kept in `assets/fonts` with their licences (SIL Open Font License and MIT). To add an icon, add its code point to `Icon::glyph` in `src/widgets.rs` and re-run `pyftsubset` on the full Phosphor fonts with the new code point included.
 
 ```powershell
 cargo fmt --check

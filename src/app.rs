@@ -5,7 +5,7 @@ use crate::theme::{Glass, Palette, Theme};
 use crate::widgets::{self, Icon, Kind, Size, display, regular, semibold};
 use eframe::egui::{
     self, Align, Align2, CentralPanel, Color32, CursorIcon, Frame, Galley, Id, Label, Layout,
-    Margin, Rect, RichText, ScrollArea, Sense, SidePanel, Stroke, StrokeKind, TextEdit,
+    Margin, Rect, RichText, ScrollArea, Sense, Shape, SidePanel, Stroke, StrokeKind, TextEdit,
     TopBottomPanel, Ui, UiBuilder, pos2, text::LayoutJob, vec2,
 };
 use std::cmp::Reverse;
@@ -152,6 +152,27 @@ impl Umbra {
 
     /* ---------- Shell ---------- */
 
+    /// Seconds for the background animation, or a fixed moment when motion is off.
+    /// While it moves, this asks for about 30 frames a second, and stops asking
+    /// when the window is hidden or out of focus so Umbra stays light in the
+    /// background while you play.
+    fn motion_time(&self, ctx: &egui::Context) -> f32 {
+        if !self.preferences.background_motion {
+            return 0.0;
+        }
+        let (time, focused, minimized) = ctx.input(|input| {
+            (
+                input.time,
+                input.viewport().focused.unwrap_or(true),
+                input.viewport().minimized.unwrap_or(false),
+            )
+        });
+        if focused && !minimized {
+            ctx.request_repaint_after(Duration::from_millis(33));
+        }
+        time as f32
+    }
+
     fn sidebar(&mut self, ctx: &egui::Context, p: &Palette) {
         let narrow = ctx.content_rect().width() < 990.0;
         SidePanel::left("navigation")
@@ -165,6 +186,8 @@ impl Umbra {
                 bottom: 12,
             }))
             .show(ctx, |ui| {
+                let top = Rect::from_min_size(ui.max_rect().min, vec2(ui.max_rect().width(), 76.0));
+                widgets::drag_window(ui, top, "sidebar drag");
                 widgets::glass(p, 22)
                     .inner_margin(Margin::symmetric(12, 22))
                     .show(ui, |ui| {
@@ -176,16 +199,38 @@ impl Umbra {
                             ui.image((self.artwork.mark.id(), vec2(28.0, 28.0)));
                             if !narrow {
                                 ui.add_space(9.0);
-                                ui.label(RichText::new("umbra").font(display(29.0)).color(p.text));
-                                ui.label(RichText::new(".").font(display(29.0)).color(p.accent));
+                                ui.label(
+                                    RichText::new("umbra")
+                                        .font(display(29.0))
+                                        .extra_letter_spacing(widgets::tracking(29.0))
+                                        .color(p.text),
+                                );
+                                ui.label(
+                                    RichText::new(".")
+                                        .font(display(29.0))
+                                        .extra_letter_spacing(widgets::tracking(29.0))
+                                        .color(p.accent),
+                                );
                             }
                         });
                         ui.add_space(30.0);
+                        // The highlight is painted under the items once they are laid
+                        // out, and glides to the active page instead of jumping.
+                        let highlight = ui.painter().add(Shape::Noop);
+                        let mut target = None;
                         for page in Page::ALL {
-                            if nav_item(ui, p, page, page == self.page, narrow).clicked() {
+                            let response = nav_item(ui, p, page, page == self.page, narrow);
+                            if page == self.page {
+                                target = Some(response.rect);
+                            }
+                            if response.clicked() {
                                 self.page = page;
                             }
                             ui.add_space(2.0);
+                        }
+                        if let Some(target) = target {
+                            let rect = widgets::glide(ui.ctx(), Id::new("nav highlight"), target);
+                            ui.painter().set(highlight, widgets::nav_highlight(rect, p));
                         }
                         if !narrow {
                             ui.add_space(26.0);
@@ -252,6 +297,9 @@ impl Umbra {
                 bottom: 4,
             }))
             .show(ctx, |ui| {
+                // Umbra draws its own title bar: the empty space here moves the window,
+                // so the top of the app runs straight into the background.
+                widgets::drag_window(ui, ui.max_rect().expand2(vec2(0.0, 12.0)), "topbar drag");
                 ui.horizontal_centered(|ui| {
                     let focused = ctx.memory(|memory| memory.has_focus(search_id));
                     let width = (ui.available_width() * 0.5).clamp(220.0, 440.0);
@@ -305,6 +353,8 @@ impl Umbra {
                             });
                         });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        widgets::window_controls(ui, p);
+                        ui.add_space(14.0);
                         self.add_button(ui, p, if narrow { "" } else { "Add game" }, Size::Normal);
                     });
                 });
@@ -343,7 +393,8 @@ impl Umbra {
         let (rect, _) = ui.allocate_exact_size(vec2(width, hero_height), Sense::hover());
         let painter = ui.painter();
         if self.preferences.background_effects {
-            artwork::paint_fill(painter, &self.artwork.hero, rect, 26);
+            let time = self.motion_time(ui.ctx());
+            artwork::paint_drifting(painter, &self.artwork.hero, rect, 26, time);
         } else {
             painter.rect_filled(rect, 26, p.glass);
         }
@@ -388,11 +439,13 @@ impl Umbra {
                 hero.label(
                     RichText::new("Your games.")
                         .font(display(size))
+                        .extra_letter_spacing(widgets::tracking(size))
                         .color(p.text),
                 );
                 hero.label(
                     RichText::new("Your space.")
                         .font(display(size))
+                        .extra_letter_spacing(widgets::tracking(size))
                         .color(Color32::from_gray(160)),
                 );
                 hero.add_space(10.0);
@@ -424,8 +477,13 @@ impl Umbra {
                 ));
                 hero.add_space(12.0);
                 hero.add(
-                    Label::new(RichText::new(&game.title).font(display(54.0)).color(p.text))
-                        .truncate(),
+                    Label::new(
+                        RichText::new(&game.title)
+                            .font(display(54.0))
+                            .extra_letter_spacing(widgets::tracking(54.0))
+                            .color(p.text),
+                    )
+                    .truncate(),
                 );
                 hero.add_space(6.0);
                 let detail = match game.last_played {
@@ -821,6 +879,18 @@ impl Umbra {
                     widgets::switch(ui, p, &mut next.background_effects);
                 },
             );
+            if next.background_effects {
+                divider(ui, p);
+                setting_row(
+                    ui,
+                    p,
+                    "Moving background",
+                    "Let the waves drift slowly. Turn off to keep them still.",
+                    |ui| {
+                        widgets::switch(ui, p, &mut next.background_motion);
+                    },
+                );
+            }
         });
         ui.add_space(16.0);
         self.mods_settings(ui, p, width);
@@ -915,7 +985,7 @@ impl Umbra {
                 .show(ctx, |ui| {
                     ui.set_width(DIALOG_WIDTH);
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new("Add a game").font(display(26.0)).color(p.text));
+                        ui.label(RichText::new("Add a game").font(display(26.0)).extra_letter_spacing(widgets::tracking(26.0)).color(p.text));
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             close = widgets::icon_button(ui, p, Icon::Close, 36.0, p.text, Color32::from_white_alpha(16))
                                 .on_hover_text("Close")
@@ -1059,7 +1129,7 @@ impl Umbra {
                 .backdrop_color(backdrop)
                 .show(ctx, |ui| {
                     ui.set_width(360.0);
-                    ui.label(RichText::new(format!("Remove {}?", game.title)).font(display(22.0)).color(p.text));
+                    ui.label(RichText::new(format!("Remove {}?", game.title)).font(display(22.0)).extra_letter_spacing(widgets::tracking(22.0)).color(p.text));
                     ui.add_space(6.0);
                     ui.label(text(
                         "It will be removed from your Umbra library. The game itself stays installed.",
@@ -1153,7 +1223,8 @@ impl eframe::App for Umbra {
         let background = ctx.layer_painter(egui::LayerId::background());
         background.rect_filled(screen, 0, BASE);
         if self.preferences.background_effects {
-            artwork::paint_fill(&background, &self.artwork.ambient, screen, 0);
+            let time = self.motion_time(ctx);
+            artwork::paint_flowing(&background, &self.artwork.ambient, screen, time);
         }
         self.sidebar(ctx, &p);
         self.topbar(ctx, &p);
@@ -1183,6 +1254,7 @@ impl eframe::App for Umbra {
                         });
                 });
         });
+        widgets::resize_edges(ctx);
         self.dialogs(ctx, frame, &p);
         self.tool_dialogs(ctx, frame, &p);
         self.toast(ctx, &p);
@@ -1208,7 +1280,12 @@ pub(crate) fn eyebrow(label: &str, p: &Palette) -> RichText {
 
 pub(crate) fn heading(ui: &mut Ui, p: &Palette, title: &str, description: &str) {
     ui.add_space(6.0);
-    ui.label(RichText::new(title).font(display(40.0)).color(p.text));
+    ui.label(
+        RichText::new(title)
+            .font(display(40.0))
+            .extra_letter_spacing(widgets::tracking(40.0))
+            .color(p.text),
+    );
     ui.add_space(2.0);
     ui.label(text(description, 14.0, p.muted));
     ui.add_space(22.0);
@@ -1315,32 +1392,45 @@ fn nav_item(ui: &mut Ui, p: &Palette, page: Page, selected: bool, narrow: bool) 
         response.hovered() || response.has_focus(),
         0.12,
     );
-    // The active page is tinted rather than filled, so the icons melt into the glass.
-    let (fill, color) = if selected {
-        (p.accent.gamma_multiply(0.16), p.accent)
-    } else {
-        (
-            Color32::from_white_alpha((hover * 12.0) as u8),
-            p.faint.lerp_to_gamma(p.text, hover),
-        )
-    };
+    let press = ui.ctx().animate_bool_with_time(
+        response.id.with("press"),
+        response.is_pointer_button_down_on(),
+        0.08,
+    );
     let painter = ui.painter();
-    painter.rect_filled(rect, 99, fill);
+    if !selected {
+        painter.rect_filled(
+            rect.shrink(press * 1.5),
+            99,
+            Color32::from_white_alpha((hover * 10.0 + press * 6.0) as u8),
+        );
+    }
+    let color = if selected {
+        p.accent
+    } else {
+        p.faint.lerp_to_gamma(p.text, hover)
+    };
+    // Icons lean in a touch on hover, which makes the list feel responsive.
+    let nudge = if selected { 0.0 } else { hover * 2.0 };
     let icon = if narrow {
-        Rect::from_center_size(rect.center(), vec2(19.0, 19.0))
+        Rect::from_center_size(rect.center(), vec2(20.0, 20.0))
     } else {
         Rect::from_min_size(
-            pos2(rect.min.x + 16.0, rect.center().y - 9.5),
-            vec2(19.0, 19.0),
+            pos2(rect.min.x + 16.0 + nudge, rect.center().y - 10.0),
+            vec2(20.0, 20.0),
         )
     };
-    widgets::paint_icon(painter, icon, page.icon(), color);
+    widgets::paint_icon_weight(painter, icon, page.icon(), color, selected);
     if !narrow {
         painter.text(
-            pos2(rect.min.x + 48.0, rect.center().y),
+            pos2(rect.min.x + 48.0 + nudge, rect.center().y),
             Align2::LEFT_CENTER,
             page.title(),
-            semibold(14.0),
+            if selected {
+                semibold(14.0)
+            } else {
+                regular(14.0)
+            },
             if selected {
                 p.text
             } else {
@@ -1709,56 +1799,63 @@ fn apply_style(ctx: &egui::Context, p: &Palette) {
     });
 }
 
-/// Loads Segoe UI on Windows (Inter on Linux when installed) in regular, semibold and bold.
+/// Loads the bundled Inter text faces and Phosphor icons, so text and icons look
+/// the same on every PC instead of depending on installed fonts.
 fn configure_fonts(ctx: &egui::Context) {
-    use egui::{FontData, FontDefinitions, FontFamily};
+    use egui::{FontData, FontDefinitions, FontFamily, FontTweak};
     let mut fonts = FontDefinitions::default();
-    let defaults = fonts.families[&FontFamily::Proportional].clone();
-    let windows = std::env::var_os("SystemRoot").map(|root| PathBuf::from(root).join("Fonts"));
-    let inter = PathBuf::from("/usr/share/fonts/opentype/inter");
-    let candidates = |windows_file: &str, inter_file: &str| -> Vec<PathBuf> {
-        windows
-            .iter()
-            .map(|directory| directory.join(windows_file))
-            .chain(std::iter::once(inter.join(inter_file)))
+    let fallback = fonts.families[&FontFamily::Proportional].clone();
+    let faces: [(&str, &'static [u8]); 5] = [
+        ("Inter", include_bytes!("../assets/fonts/Inter-Regular.ttf")),
+        (
+            "Inter SemiBold",
+            include_bytes!("../assets/fonts/Inter-SemiBold.ttf"),
+        ),
+        (
+            "Inter Display",
+            include_bytes!("../assets/fonts/InterDisplay-SemiBold.ttf"),
+        ),
+        ("Phosphor", include_bytes!("../assets/fonts/Phosphor.ttf")),
+        (
+            "Phosphor Fill",
+            include_bytes!("../assets/fonts/Phosphor-Fill.ttf"),
+        ),
+    ];
+    for (name, bytes) in faces {
+        let mut data = FontData::from_static(bytes);
+        if name.starts_with("Phosphor") {
+            // Phosphor draws on the full em square; nudge it onto the text's centre line.
+            data = data.tweak(FontTweak {
+                y_offset_factor: ICON_NUDGE,
+                ..FontTweak::default()
+            });
+        }
+        fonts.font_data.insert(name.to_owned(), data.into());
+    }
+    let family = |face: &str| -> Vec<String> {
+        std::iter::once(face.to_owned())
+            .chain(fallback.iter().cloned())
             .collect()
     };
-    let mut load = |key: &str, files: Vec<PathBuf>| -> Option<String> {
-        let data = files.iter().find_map(|file| std::fs::read(file).ok())?;
-        fonts
-            .font_data
-            .insert(key.to_owned(), FontData::from_owned(data).into());
-        Some(key.to_owned())
-    };
-    let regular = load(
-        "Umbra Regular",
-        candidates("segoeui.ttf", "Inter-Regular.otf"),
+    fonts
+        .families
+        .insert(FontFamily::Proportional, family("Inter"));
+    fonts.families.insert(
+        FontFamily::Name("Semibold".into()),
+        family("Inter SemiBold"),
     );
-    let semibold = load(
-        "Umbra Semibold",
-        candidates("seguisb.ttf", "Inter-SemiBold.otf"),
+    fonts
+        .families
+        .insert(FontFamily::Name("Display".into()), family("Inter Display"));
+    fonts.families.insert(
+        FontFamily::Name("Icons".into()),
+        vec!["Phosphor".to_owned()],
     );
-    let bold = load("Umbra Bold", candidates("segoeuib.ttf", "Inter-Bold.otf"));
-    let family = |preferred: [&Option<String>; 3]| -> Vec<String> {
-        preferred
-            .into_iter()
-            .flatten()
-            .take(1)
-            .cloned()
-            .chain(defaults.iter().cloned())
-            .collect()
-    };
-    let proportional = family([&regular, &None, &None]);
-    let semibold_family = family([&semibold, &bold, &regular]);
-    let display_family = family([&bold, &semibold, &regular]);
-    fonts
-        .families
-        .insert(FontFamily::Proportional, proportional);
-    fonts
-        .families
-        .insert(FontFamily::Name("Semibold".into()), semibold_family);
-    fonts
-        .families
-        .insert(FontFamily::Name("Display".into()), display_family);
+    fonts.families.insert(
+        FontFamily::Name("Icons Fill".into()),
+        vec!["Phosphor Fill".to_owned()],
+    );
     ctx.set_fonts(fonts);
 }
+
+const ICON_NUDGE: f32 = 0.0;

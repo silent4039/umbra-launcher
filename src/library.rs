@@ -111,6 +111,8 @@ impl Game {
 #[serde(default)]
 pub struct Preferences {
     pub background_effects: bool,
+    /// Let the background waves drift slowly. Off keeps them still.
+    pub background_motion: bool,
     pub theme: Theme,
     pub glass: Glass,
     /// Switch to a high performance power plan and raise game priority while playing.
@@ -123,6 +125,7 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             background_effects: true,
+            background_motion: true,
             theme: Theme::default(),
             glass: Glass::default(),
             boost_games: false,

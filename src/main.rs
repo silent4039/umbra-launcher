@@ -44,6 +44,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_inner_size([1480.0, 850.0])
             .with_min_inner_size([850.0, 640.0])
+            // Umbra draws its own title bar and window buttons so the top blends in.
+            .with_decorations(false)
+            .with_title("Umbra")
             .with_icon(artwork::window_icon()),
         ..Default::default()
     };

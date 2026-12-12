@@ -256,7 +256,7 @@ impl Umbra {
                     ui.vertical(|ui| {
                         ui.label(eyebrow(if running { "GAME BOOST · ACTIVE" } else { "GAME BOOST" }, p));
                         ui.add_space(4.0);
-                        ui.label(RichText::new("Boost every game you launch").font(display(24.0)).color(p.text));
+                        ui.label(RichText::new("Boost every game you launch").font(display(24.0)).extra_letter_spacing(widgets::tracking(24.0)).color(p.text));
                         ui.add_space(2.0);
                         ui.label(text(
                             "When you press Play, Umbra switches to the fastest power plan and gives the game high CPU priority. Your normal plan comes back when the game closes.",
@@ -1244,6 +1244,7 @@ impl Umbra {
                 ui.label(
                     RichText::new(format!("Close {name}?"))
                         .font(display(22.0))
+                        .extra_letter_spacing(widgets::tracking(22.0))
                         .color(p.text),
                 );
                 ui.add_space(6.0);
@@ -1325,7 +1326,12 @@ fn graph_card(
     widgets::glass(p, 20).show(ui, |ui| {
         ui.set_min_width(ui.available_width());
         ui.label(strong(label, 13.5, p.muted));
-        ui.label(RichText::new(value).font(display(32.0)).color(p.text));
+        ui.label(
+            RichText::new(value)
+                .font(display(32.0))
+                .extra_letter_spacing(widgets::tracking(32.0))
+                .color(p.text),
+        );
         ui.add(egui::Label::new(text(detail, 12.0, p.faint)).truncate());
         ui.add_space(10.0);
         widgets::sparkline(ui, history.iter().copied(), max, 54.0, color);
