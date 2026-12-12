@@ -230,6 +230,8 @@ pub struct Preferences {
     pub background_motion: bool,
     /// Look for installed games from every store when Umbra starts.
     pub find_games: bool,
+    /// Download cover art for games that have none on this PC.
+    pub cover_art: bool,
     /// Extra folders where each subfolder is a game.
     pub game_folders: Vec<PathBuf>,
     /// Found games the player removed, by source, so scans leave them out.
@@ -248,6 +250,7 @@ impl Default for Preferences {
             background_effects: true,
             background_motion: true,
             find_games: true,
+            cover_art: true,
             game_folders: Vec::new(),
             hidden_games: Vec::new(),
             theme: Theme::default(),

@@ -1521,6 +1521,8 @@ dependencies = [
  "num-traits",
  "png",
  "tiff",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -3176,7 +3178,9 @@ dependencies = [
 name = "umbra"
 version = "0.2.0"
 dependencies = [
+ "base64",
  "eframe",
+ "image",
  "rfd",
  "roxmltree",
  "rustls",

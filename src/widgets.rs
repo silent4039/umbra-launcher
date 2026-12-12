@@ -50,6 +50,9 @@ pub enum Icon {
     External,
     Bolt,
     Network,
+    More,
+    List,
+    Filter,
 }
 
 /// Paints an icon from the bundled Phosphor set into `rect`, outlined.
@@ -96,6 +99,9 @@ impl Icon {
             Icon::Download => "\u{e20c}",
             Icon::Refresh => "\u{e036}",
             Icon::External => "\u{e5de}",
+            Icon::More => "\u{e1fe}",
+            Icon::List => "\u{e2f2}",
+            Icon::Filter => "\u{e268}",
         }
     }
 }

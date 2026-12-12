@@ -55,6 +55,12 @@ Open a game from its Library card. The profile has launch and favourite controls
 
 **Mod this game** opens the Mods page for the current title. **Find WeMod trainers** searches the [WeMod / Wand catalog](https://www.wemod.com/cheats) for the title. Trainer availability depends on the store and game version. For supported built-in cheats, the profile can copy commands for use in the game's single-player console or chat.
 
+### Library
+
+The Library is a wall of cover tiles with **Games**, **Favourites** and **Recently played** tabs, its own search, a grid or list view, and **Filter and sort** (sort by recently played, name or store, filter by store, run Find games). Hover a tile to favourite it, open its menu, or press Play.
+
+Cover art comes from this PC first: Steam's own `appcache\librarycache`, the box art links in Epic's catalogue cache, and the logos inside Xbox packages. Anything else is matched by exact name against Steam's store search and fetched from Steam's image CDN. Pictures are kept in `%APPDATA%\Umbra\covers`; games with no art get an Umbra tile with their name. Turn downloads off under **Settings > Finding games > Download cover art**.
+
 ## Modding
 
 Open **Mods**, pick a game and tell Umbra its folder plus where its mods come from: a Nexus Mods game name (the part after `nexusmods.com/`, like `skyrimspecialedition`) and/or a Thunderstore community (like `lethal-company`).

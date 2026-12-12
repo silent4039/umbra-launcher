@@ -38,7 +38,12 @@ impl Umbra {
             let size = vec2((width * 0.35).min(370.0), 182.0);
             let cover =
                 Rect::from_min_size(pos2(hero.right() - size.x - 22.0, hero.top() + 22.0), size);
-            artwork::paint_fill(ui.painter(), self.artwork.cover(game.art), cover, 16);
+            let download = self.preferences.cover_art;
+            let texture = match self.covers.get(ui.ctx(), game, download) {
+                Some(art) => &art.texture,
+                None => self.artwork.cover(game.art),
+            };
+            artwork::paint_fill(ui.painter(), texture, cover, 16);
             cover.left() - 20.0
         } else {
             hero.right() - 22.0

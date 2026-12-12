@@ -6,6 +6,7 @@
 mod app;
 mod artwork;
 mod boost;
+mod covers;
 mod detect;
 mod game_tools;
 mod library;

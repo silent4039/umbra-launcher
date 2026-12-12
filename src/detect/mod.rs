@@ -118,6 +118,11 @@ pub fn scan(env: &Env) -> Scan {
     Scan { games }
 }
 
+/// Where Steam is installed, for its local artwork cache.
+pub fn steam_install(env: &Env) -> Option<PathBuf> {
+    steam::install_path(env)
+}
+
 /// A lowercase, separator-normalised copy of a path for comparisons.
 pub(crate) fn key(path: &Path) -> PathBuf {
     PathBuf::from(

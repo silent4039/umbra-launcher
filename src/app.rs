@@ -16,6 +16,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[path = "game_profile.rs"]
 mod game_profile;
+#[path = "library_ui.rs"]
+mod library_ui;
 #[path = "mods_ui.rs"]
 mod mods_ui;
 #[path = "scan_ui.rs"]
@@ -98,8 +100,8 @@ pub struct Umbra {
     pub(crate) page: Page,
     pub(crate) search: String,
     pub(crate) platform: Option<Platform>,
-    pub(crate) favorites_only: bool,
-    pub(crate) sort_by_title: bool,
+    pub(crate) library_view: library_ui::View,
+    pub(crate) covers: crate::covers::Covers,
     selected_game: Option<String>,
     background_seconds: f32,
     pub(crate) adding: Option<AddGame>,
@@ -137,7 +139,7 @@ impl Umbra {
             .map(|library| library.directory().to_owned());
         let custom_directory = std::env::args_os().any(|arg| arg == "--user-data-dir");
         let mut umbra = Self {
-            mods: mods_ui::ModsUi::new(ctx, data_directory, custom_directory),
+            mods: mods_ui::ModsUi::new(ctx, data_directory.clone(), custom_directory),
             artwork: Artwork::new(ctx),
             monitor: Monitor::new(),
             library,
@@ -147,8 +149,8 @@ impl Umbra {
             page: Page::Home,
             search: String::new(),
             platform: None,
-            favorites_only: false,
-            sort_by_title: false,
+            library_view: library_ui::View::default(),
+            covers: crate::covers::Covers::new(data_directory),
             selected_game: None,
             background_seconds: 0.0,
             adding: None,
@@ -592,7 +594,7 @@ impl Umbra {
             });
         });
         ui.add_space(12.0);
-        self.game_grid(ui, p, games, false, Some(1));
+        self.game_grid(ui, p, games, Some(1));
     }
 
     fn favourites_panel(&mut self, ui: &mut Ui, p: &Palette) {
@@ -681,116 +683,10 @@ impl Umbra {
 
     /* ---------- Library ---------- */
 
-    fn library_page(&mut self, ui: &mut Ui, p: &Palette) {
-        if let Some(id) = self.selected_game.as_deref() {
-            if let Some(game) = self.games().iter().find(|game| game.id == id).cloned() {
-                self.game_profile(ui, p, &game);
-                return;
-            }
-            self.selected_game = None;
-        }
-        let query = self.search.trim().to_lowercase();
-        let mut games: Vec<Game> = self
-            .games()
-            .iter()
-            .filter(|game| {
-                (query.is_empty()
-                    || game.title.to_lowercase().contains(&query)
-                    || game.platform.label().to_lowercase().contains(&query))
-                    && self
-                        .platform
-                        .is_none_or(|platform| platform == game.platform)
-                    && (!self.favorites_only || game.favorite)
-            })
-            .cloned()
-            .collect();
-        if self.sort_by_title {
-            games.sort_by_cached_key(|game| game.title.to_lowercase());
-        } else {
-            games.sort_by_key(|game| Reverse(game.last_played.unwrap_or(game.added_at)));
-        }
-        let total = self.games().len();
-        heading(
-            ui,
-            p,
-            "Library",
-            &format!(
-                "{} of {} game{}",
-                games.len(),
-                total,
-                if total == 1 { "" } else { "s" }
-            ),
-        );
-        let owned: Vec<Platform> = Platform::ALL
-            .into_iter()
-            .filter(|platform| {
-                *platform == Platform::Epic
-                    || self.games().iter().any(|game| game.platform == *platform)
-            })
-            .collect();
-        ui.horizontal_wrapped(|ui| {
-            egui::ComboBox::from_id_salt("library-store")
-                .selected_text(self.platform.map_or("All stores", Platform::label))
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.platform, None, "All stores");
-                    for platform in owned {
-                        ui.selectable_value(&mut self.platform, Some(platform), platform.label());
-                    }
-                });
-            if widgets::chip(ui, p, "Favourites", Some(Icon::Star), self.favorites_only).clicked() {
-                self.favorites_only = !self.favorites_only;
-            }
-            widgets::segmented(
-                ui,
-                p,
-                &mut self.sort_by_title,
-                &[(false, "Recent"), (true, "A–Z")],
-            );
-            self.scan_button(ui, p);
-        });
-        ui.add_space(18.0);
-        let filtered = !query.is_empty() || self.platform.is_some() || self.favorites_only;
-        self.game_grid(ui, p, &games, filtered, None);
-    }
-
-    fn game_grid(
-        &mut self,
-        ui: &mut Ui,
-        p: &Palette,
-        games: &[Game],
-        filtered: bool,
-        rows: Option<usize>,
-    ) {
+    fn game_grid(&mut self, ui: &mut Ui, p: &Palette, games: &[Game], rows: Option<usize>) {
         if let Err(error) = &self.library {
             let error = error.clone();
             empty_state(ui, p, "Library unavailable", &error, None);
-        } else if games.is_empty() && filtered {
-            let empty_epic = self.platform == Some(Platform::Epic)
-                && self.search.trim().is_empty()
-                && !self.favorites_only;
-            if empty_state(
-                ui,
-                p,
-                if empty_epic {
-                    "No installed Epic games found"
-                } else {
-                    "No matching games"
-                },
-                if empty_epic {
-                    "Install a game in the Epic Games Launcher, then click Find games."
-                } else {
-                    "Try a different search or clear your filters."
-                },
-                if empty_epic {
-                    None
-                } else {
-                    Some("Clear filters")
-                },
-            ) {
-                self.search.clear();
-                self.platform = None;
-                self.favorites_only = false;
-            }
         } else if games.is_empty() && self.scanner.busy() {
             empty_state(
                 ui,
@@ -1218,7 +1114,7 @@ impl Umbra {
                         self.selected_game = None;
                         self.search.clear();
                         self.platform = None;
-                        self.favorites_only = false;
+                        self.library_view.tab = library_ui::Tab::Games;
                         self.notify(format!("Added {} to your library.", form.title.trim()));
                         close = true;
                     }
@@ -1337,6 +1233,7 @@ impl eframe::App for Umbra {
         }
         self.poll_mods(ctx);
         self.poll_scan(ctx);
+        self.covers.poll(ctx);
         ctx.request_repaint_after(self.monitor.tick());
         self.poll_tools(ctx);
         self.poll_vpn(ctx);
