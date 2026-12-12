@@ -1,0 +1,16 @@
+[package]
+name = "umbra"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.89"
+description = "A monochrome Windows launcher for your PC games"
+publish = false
+
+[dependencies]
+eframe = { version = "0.33.3", default-features = false, features = ["accesskit", "default_fonts", "glow", "x11"] }
+rfd = "0.17.2"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sysinfo = { version = "0.37.2", default-features = false, features = ["system"] }
+tempfile = "3"
+uuid = { version = "1", features = ["v4"] }
