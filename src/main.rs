@@ -14,6 +14,8 @@ mod paths;
 mod tasks;
 mod theme;
 mod tools;
+mod vpn;
+mod vpn_ui;
 mod widgets;
 
 use std::path::PathBuf;

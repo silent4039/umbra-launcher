@@ -12,7 +12,7 @@ use eframe::egui::{
     self, Align, Align2, Color32, CursorIcon, Frame, Id, Layout, Margin, Rect, RichText, Sense,
     Stroke, StrokeKind, Ui, pos2, vec2,
 };
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 const GOOD_PING: f32 = 60.0;
 const OKAY_PING: f32 = 120.0;
@@ -35,11 +35,6 @@ pub struct Tools {
     dns_change: Pending<Outcome<String>>,
     dns_choice: DnsPreset,
     flush: Pending<Outcome<String>>,
-    warp_status: Pending<Outcome<bool>>,
-    warp_action: Pending<Outcome<String>>,
-    tunnel_status: Pending<bool>,
-    tunnel_action: Pending<Outcome<String>>,
-    status_checked: Option<Instant>,
     processes_by_cpu: bool,
     ending: Option<String>,
 }
@@ -151,15 +146,9 @@ impl Umbra {
             }
             tools.plans = Pending::default();
         }
-        for pending in [
-            &mut tools.dns_change,
-            &mut tools.flush,
-            &mut tools.warp_action,
-            &mut tools.tunnel_action,
-        ] {
+        for pending in [&mut tools.dns_change, &mut tools.flush] {
             if let Some(result) = finished(pending) {
                 messages.push(result.unwrap_or_else(|error| error));
-                tools.status_checked = None;
             }
         }
         for pending in [
@@ -167,8 +156,6 @@ impl Umbra {
             &mut tools.game_mode,
             &mut tools.dns_current,
             &mut tools.dns_bench,
-            &mut tools.warp_status,
-            &mut tools.tunnel_status,
         ] {
             pending.refresh();
         }
@@ -182,11 +169,7 @@ impl Umbra {
             || tools.dns_current.busy()
             || tools.dns_bench.busy()
             || tools.dns_change.busy()
-            || tools.flush.busy()
-            || tools.warp_status.busy()
-            || tools.warp_action.busy()
-            || tools.tunnel_status.busy()
-            || tools.tunnel_action.busy();
+            || tools.flush.busy();
         if busy {
             ctx.request_repaint_after(Duration::from_millis(200));
         }
@@ -453,34 +436,20 @@ impl Umbra {
     /* ---------- Network ---------- */
 
     pub(crate) fn network_page(&mut self, ui: &mut Ui, p: &Palette) {
-        self.tools.prober.keep_alive();
-        ui.ctx().request_repaint_after(Duration::from_millis(500));
-        let stale = self
-            .tools
-            .status_checked
-            .is_none_or(|time| time.elapsed() > Duration::from_secs(10));
-        if stale {
-            self.tools.status_checked = Some(Instant::now());
-            if !self.tools.warp_status.busy() {
-                self.tools.warp_status = Pending::default();
-                self.tools.warp_status.start(network::warp_connected);
-            }
-            if let Some(config) = self.preferences.vpn_config.clone() {
-                self.tools.tunnel_status = Pending::default();
-                self.tools
-                    .tunnel_status
-                    .start(move || network::tunnel_running(&config));
-            }
-            if !self.tools.dns_current.started() {
-                self.tools.dns_current.start(network::current_dns);
-            }
-        }
         heading(
             ui,
             p,
             "Network",
-            "Find your fastest region, test your DNS and connect a free VPN.",
+            "Connect to your VPN servers and check your connection.",
         );
+        self.vpn_card(ui, p);
+        ui.add_space(16.0);
+        self.tools.prober.keep_alive();
+        ui.ctx().request_repaint_after(Duration::from_millis(500));
+        if !self.tools.dns_current.started() {
+            self.tools.dns_current.start(network::current_dns);
+        }
+
         let regions = self.tools.prober.regions();
         let best = best_region(&regions);
         let ping_value = best
@@ -542,16 +511,7 @@ impl Umbra {
         ui.add_space(16.0);
         self.regions_card(ui, p, &regions, best);
         ui.add_space(16.0);
-        if ui.available_width() >= 900.0 {
-            ui.columns(2, |columns| {
-                self.dns_card(&mut columns[0], p);
-                self.vpn_card(&mut columns[1], p);
-            });
-        } else {
-            self.dns_card(ui, p);
-            ui.add_space(16.0);
-            self.vpn_card(ui, p);
-        }
+        self.dns_card(ui, p);
     }
 
     fn regions_card(
@@ -816,194 +776,6 @@ impl Umbra {
                 .dns_change
                 .start(move || network::set_dns(choice));
             self.tools.dns_current = Pending::default();
-        }
-    }
-
-    fn vpn_card(&mut self, ui: &mut Ui, p: &Palette) {
-        let warp_installed = network::warp_cli().is_some();
-        let warp = match self.tools.warp_status.value() {
-            Some(Ok(on)) => Some(*on),
-            _ => None,
-        };
-        let warp_busy = self.tools.warp_action.busy();
-        let config = self.preferences.vpn_config.clone();
-        let tunnel_on = self.tools.tunnel_status.value().copied().unwrap_or(false);
-        let tunnel_busy = self.tools.tunnel_action.busy();
-        let wireguard = network::wireguard_exe().is_some();
-        let adapters = self.monitor.vpn_adapters();
-        let mut warp_click = false;
-        let mut tunnel_click = false;
-        let mut choose = false;
-        let mut get_wireguard = false;
-        card(
-            ui,
-            p,
-            "VPN",
-            "A VPN can route around a bad path from your internet provider. It can also add ping, so compare the regions above with it on and off.",
-            |ui| {
-                // Cloudflare WARP
-                ui.horizontal(|ui| {
-                    status_dot(ui, warp.unwrap_or(false), p);
-                    ui.vertical(|ui| {
-                        ui.label(strong("Cloudflare WARP", 14.5, p.text));
-                        let detail = if !warp_installed {
-                            "Free, no account needed"
-                        } else {
-                            match warp {
-                                Some(true) => "Connected",
-                                Some(false) => "Not connected",
-                                None => "Checking…",
-                            }
-                        };
-                        ui.label(text(detail, 12.5, p.muted));
-                    });
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let label = if warp_busy {
-                            "Working…"
-                        } else if !warp_installed {
-                            "Install"
-                        } else if warp == Some(true) {
-                            "Disconnect"
-                        } else {
-                            "Connect"
-                        };
-                        let kind = if warp == Some(true) {
-                            Kind::Ghost
-                        } else {
-                            Kind::Primary
-                        };
-                        warp_click = ui
-                            .add_enabled_ui(!warp_busy, |ui| {
-                                widgets::pill(ui, p, label, None, kind, Size::Small, None)
-                            })
-                            .inner
-                            .clicked();
-                    });
-                });
-                ui.add_space(14.0);
-                divider(ui, p);
-                ui.add_space(14.0);
-                // WireGuard
-                ui.horizontal(|ui| {
-                    status_dot(ui, tunnel_on, p);
-                    ui.vertical(|ui| {
-                        ui.label(strong("Your own WireGuard tunnel", 14.5, p.text));
-                        let detail = match (&config, wireguard) {
-                            (_, false) => "Needs the free WireGuard app".to_owned(),
-                            (Some(config), true) => format!(
-                                "{} · {}",
-                                network::tunnel_name(config),
-                                if tunnel_on {
-                                    "Connected"
-                                } else {
-                                    "Not connected"
-                                }
-                            ),
-                            (None, true) => "Choose a .conf file from your VPN provider".to_owned(),
-                        };
-                        ui.label(text(detail, 12.5, p.muted));
-                    });
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if !wireguard {
-                            get_wireguard = widgets::pill(
-                                ui,
-                                p,
-                                "Get WireGuard",
-                                None,
-                                Kind::Ghost,
-                                Size::Small,
-                                None,
-                            )
-                            .clicked();
-                        } else if config.is_some() {
-                            tunnel_click = ui
-                                .add_enabled_ui(!tunnel_busy, |ui| {
-                                    widgets::pill(
-                                        ui,
-                                        p,
-                                        if tunnel_busy {
-                                            "Working…"
-                                        } else if tunnel_on {
-                                            "Disconnect"
-                                        } else {
-                                            "Connect"
-                                        },
-                                        None,
-                                        Kind::Ghost,
-                                        Size::Small,
-                                        None,
-                                    )
-                                })
-                                .inner
-                                .clicked();
-                            choose = widgets::pill(
-                                ui,
-                                p,
-                                "Change",
-                                None,
-                                Kind::Ghost,
-                                Size::Small,
-                                None,
-                            )
-                            .clicked();
-                        } else {
-                            choose = widgets::pill(
-                                ui,
-                                p,
-                                "Choose file",
-                                None,
-                                Kind::Ghost,
-                                Size::Small,
-                                None,
-                            )
-                            .clicked();
-                        }
-                    });
-                });
-                if !adapters.is_empty() {
-                    ui.add_space(14.0);
-                    ui.label(text(
-                        format!("VPN adapter active: {}", adapters.join(", ")),
-                        12.5,
-                        p.accent,
-                    ));
-                }
-            },
-        );
-        if warp_click {
-            self.tools.warp_status = Pending::default();
-            if !warp_installed {
-                self.tools.warp_action.start(network::install_warp);
-            } else if warp == Some(true) {
-                self.tools.warp_action.start(network::warp_disconnect);
-            } else {
-                self.tools.warp_action.start(network::warp_connect);
-            }
-        }
-        if tunnel_click && let Some(config) = config {
-            if tunnel_on {
-                self.tools
-                    .tunnel_action
-                    .start(move || network::disconnect_vpn(&config));
-            } else {
-                self.tools
-                    .tunnel_action
-                    .start(move || network::connect_vpn(&config));
-            }
-        }
-        if get_wireguard {
-            let _ = network::open_website("https://www.wireguard.com/install/");
-        }
-        if choose
-            && let Some(path) = rfd::FileDialog::new()
-                .set_title("Choose a WireGuard config")
-                .add_filter("WireGuard config", &["conf"])
-                .pick_file()
-        {
-            let mut next = self.preferences.clone();
-            next.vpn_config = Some(path);
-            self.save_preferences(ui.ctx(), next);
-            self.tools.status_checked = None;
         }
     }
 
@@ -1435,20 +1207,6 @@ fn app_row(ui: &mut Ui, p: &Palette, name: &str, memory: &str, detail: Option<&s
         Color32::from_white_alpha(14),
     );
     response.clicked()
-}
-
-fn status_dot(ui: &mut Ui, on: bool, p: &Palette) {
-    let (rect, _) = ui.allocate_exact_size(vec2(14.0, 34.0), Sense::hover());
-    let color = if on {
-        widgets::quality_color(true, true)
-    } else {
-        p.faint
-    };
-    if on {
-        ui.painter()
-            .circle_filled(rect.center(), 7.0, color.gamma_multiply(0.2));
-    }
-    ui.painter().circle_filled(rect.center(), 4.0, color);
 }
 
 fn best_region(regions: &[RegionStats]) -> Option<usize> {

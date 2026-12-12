@@ -1,4 +1,5 @@
 use crate::theme::{Glass, Theme};
+use crate::vpn::Location;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -107,6 +108,36 @@ impl Game {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LocalProfile {
+    pub name: String,
+    pub display_name: String,
+}
+
+impl LocalProfile {
+    pub fn label(&self) -> &str {
+        if !self.display_name.trim().is_empty() {
+            self.display_name.trim()
+        } else if !self.name.trim().is_empty() {
+            self.name.trim()
+        } else {
+            "Set up your profile"
+        }
+    }
+
+    pub fn initial(&self) -> char {
+        if self.name.trim().is_empty() && self.display_name.trim().is_empty() {
+            return 'U';
+        }
+        self.label()
+            .chars()
+            .next()
+            .and_then(|letter| letter.to_uppercase().next())
+            .unwrap_or('U')
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Preferences {
@@ -115,8 +146,8 @@ pub struct Preferences {
     pub glass: Glass,
     /// Switch to a high performance power plan and raise game priority while playing.
     pub boost_games: bool,
-    /// A WireGuard tunnel config the player chose, if any.
-    pub vpn_config: Option<PathBuf>,
+    pub profile: LocalProfile,
+    pub vpn_locations: Vec<Location>,
 }
 
 impl Default for Preferences {
@@ -126,7 +157,8 @@ impl Default for Preferences {
             theme: Theme::default(),
             glass: Glass::default(),
             boost_games: false,
-            vpn_config: None,
+            profile: LocalProfile::default(),
+            vpn_locations: Vec::new(),
         }
     }
 }
@@ -394,6 +426,39 @@ mod tests {
         let preferences = library.preferences()?;
         assert!(!preferences.background_effects);
         assert_eq!(preferences.theme, Theme::Mono);
+        assert_eq!(preferences.profile, LocalProfile::default());
+        assert!(preferences.vpn_locations.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn local_profile_and_vpn_locations_persist() -> io::Result<()> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().to_owned();
+        let library = Library::open(path.clone())?;
+        let preferences = Preferences {
+            profile: LocalProfile {
+                name: "Jamie".into(),
+                display_name: "Moonlight".into(),
+            },
+            vpn_locations: vec![
+                Location::new(
+                    "United Kingdom",
+                    "London",
+                    "uk.example.com",
+                    crate::vpn::Protocol::Ikev2,
+                )
+                .unwrap(),
+                Location::new("Germany", "", "de.example.com", crate::vpn::Protocol::Sstp).unwrap(),
+            ],
+            ..Preferences::default()
+        };
+        library.save_preferences(&preferences)?;
+        drop(library);
+        let restored = Library::open(path)?.preferences()?;
+        assert_eq!(restored, preferences);
+        assert_eq!(restored.profile.label(), "Moonlight");
+        assert_eq!(restored.profile.initial(), 'M');
         Ok(())
     }
 

@@ -1,5 +1,5 @@
 use crate::artwork::{self, Artwork};
-use crate::library::{Cover, Game, Library, Platform, Preferences};
+use crate::library::{Cover, Game, Library, LocalProfile, Platform, Preferences};
 use crate::monitor::Monitor;
 use crate::theme::{Glass, Palette, Theme};
 use crate::widgets::{self, Icon, Kind, Size, display, regular, semibold};
@@ -101,6 +101,8 @@ pub struct Umbra {
     pub(crate) status: Option<(String, Instant)>,
     pub(crate) children: Vec<Child>,
     pub(crate) tools: crate::tools::Tools,
+    pub(crate) vpn: crate::vpn_ui::VpnUi,
+    profile_draft: LocalProfile,
     mods: mods_ui::ModsUi,
 }
 
@@ -132,6 +134,7 @@ impl Umbra {
             artwork: Artwork::new(ctx),
             monitor: Monitor::new(),
             library,
+            profile_draft: preferences.profile.clone(),
             preferences,
             status,
             page: Page::Home,
@@ -143,6 +146,7 @@ impl Umbra {
             removing: None,
             children: Vec::new(),
             tools: crate::tools::Tools::default(),
+            vpn: crate::vpn_ui::VpnUi::default(),
         }
     }
 
@@ -207,26 +211,9 @@ impl Umbra {
                             }
                         }
                         ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-                            ui.horizontal(|ui| {
-                                ui.add_space(if narrow { 26.0 } else { 16.0 });
-                                let (dot, _) =
-                                    ui.allocate_exact_size(vec2(8.0, 8.0), Sense::hover());
-                                ui.painter().circle_filled(
-                                    dot.center(),
-                                    6.0,
-                                    p.accent.gamma_multiply(0.18),
-                                );
-                                ui.painter().circle_filled(dot.center(), 3.5, p.accent);
-                                if !narrow {
-                                    ui.add_space(4.0);
-                                    let label = if self.library.is_ok() {
-                                        "Local library"
-                                    } else {
-                                        "Library unavailable"
-                                    };
-                                    ui.label(text(label, 12.0, p.muted));
-                                }
-                            });
+                            if profile_badge(ui, p, &self.preferences.profile, narrow).clicked() {
+                                self.page = Page::Settings;
+                            }
                         });
                     });
             });
@@ -769,10 +756,12 @@ impl Umbra {
             ui,
             p,
             "Settings",
-            "Make Umbra look the way you like. Changes save automatically.",
+            "Manage your profile and customize Umbra.",
         );
-        let mut next = self.preferences.clone();
         let width = ui.available_width().min(960.0);
+        self.profile_settings(ui, p, width);
+        ui.add_space(16.0);
+        let mut next = self.preferences.clone();
         section(ui, p, width, |ui| {
             ui.label(strong("Colour theme", 18.0, p.text));
             ui.label(text(
@@ -845,7 +834,10 @@ impl Umbra {
                     )
                     .clicked()
                     {
-                        next = Preferences::default();
+                        let defaults = Preferences::default();
+                        next.theme = defaults.theme;
+                        next.glass = defaults.glass;
+                        next.background_effects = defaults.background_effects;
                     }
                 },
             );
@@ -855,7 +847,64 @@ impl Umbra {
         }
     }
 
-    pub(crate) fn save_preferences(&mut self, ctx: &egui::Context, next: Preferences) {
+    fn profile_settings(&mut self, ui: &mut Ui, p: &Palette, width: f32) {
+        section(ui, p, width, |ui| {
+            ui.label(strong("Profile", 18.0, p.text));
+            ui.label(text(
+                "Your profile is saved on this PC. The display name appears in the sidebar.",
+                13.0,
+                p.muted,
+            ));
+            ui.add_space(8.0);
+            for (label, hint, value) in [
+                ("Name", "Your name", &mut self.profile_draft.name),
+                (
+                    "Display name",
+                    "Your gaming name",
+                    &mut self.profile_draft.display_name,
+                ),
+            ] {
+                let label = ui.label(strong(label, 13.0, p.text));
+                ui.add(
+                    TextEdit::singleline(value)
+                        .hint_text(hint)
+                        .desired_width(310.0)
+                        .char_limit(60),
+                )
+                .labelled_by(label.id);
+                ui.add_space(6.0);
+            }
+            let profile = LocalProfile {
+                name: self.profile_draft.name.trim().to_owned(),
+                display_name: self.profile_draft.display_name.trim().to_owned(),
+            };
+            let changed = profile != self.preferences.profile;
+            if ui
+                .add_enabled_ui(changed && self.library.is_ok(), |ui| {
+                    widgets::pill(
+                        ui,
+                        p,
+                        "Save profile",
+                        None,
+                        Kind::Primary,
+                        Size::Small,
+                        None,
+                    )
+                })
+                .inner
+                .clicked()
+            {
+                let mut next = self.preferences.clone();
+                next.profile = profile;
+                if self.save_preferences(ui.ctx(), next) {
+                    self.profile_draft = self.preferences.profile.clone();
+                    self.notify("Profile saved.".into());
+                }
+            }
+        });
+    }
+
+    pub(crate) fn save_preferences(&mut self, ctx: &egui::Context, next: Preferences) -> bool {
         let result = self
             .library
             .as_ref()
@@ -867,10 +916,18 @@ impl Umbra {
             });
         match result {
             Ok(()) => {
+                let appearance_changed =
+                    self.preferences.theme != next.theme || self.preferences.glass != next.glass;
                 self.preferences = next;
-                apply_style(ctx, &self.palette());
+                if appearance_changed {
+                    apply_style(ctx, &self.palette());
+                }
+                true
             }
-            Err(error) => self.notify(format!("Could not save appearance settings. {error}")),
+            Err(error) => {
+                self.notify(format!("Could not save settings. {error}"));
+                false
+            }
         }
     }
 
@@ -1147,6 +1204,7 @@ impl eframe::App for Umbra {
         self.poll_mods(ctx);
         ctx.request_repaint_after(self.monitor.tick());
         self.poll_tools(ctx);
+        self.poll_vpn(ctx);
         let p = self.palette();
         // The flowing background sits behind every panel; panels are translucent glass on top.
         let screen = ctx.content_rect();
@@ -1185,6 +1243,7 @@ impl eframe::App for Umbra {
         });
         self.dialogs(ctx, frame, &p);
         self.tool_dialogs(ctx, frame, &p);
+        self.vpn_dialogs(ctx, &p);
         self.toast(ctx, &p);
     }
 }
@@ -1298,6 +1357,59 @@ pub(crate) fn empty_state(
             });
         });
     clicked
+}
+
+fn profile_badge(ui: &mut Ui, p: &Palette, profile: &LocalProfile, narrow: bool) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 56.0), Sense::click());
+    let name = profile.label();
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::WidgetType::Button,
+            true,
+            format!("{name}, profile settings"),
+        )
+    });
+    let painter = ui.painter();
+    let hovered = response.hovered() || response.has_focus();
+    painter.rect(
+        rect,
+        13,
+        Color32::from_white_alpha(if hovered { 24 } else { 10 }),
+        Stroke::new(1.0_f32, p.line),
+        StrokeKind::Inside,
+    );
+    let avatar = if narrow {
+        rect.center()
+    } else {
+        pos2(rect.left() + 27.0, rect.center().y)
+    };
+    painter.circle_filled(avatar, 16.0, p.accent);
+    painter.text(
+        avatar,
+        Align2::CENTER_CENTER,
+        profile.initial(),
+        semibold(14.0),
+        p.on_accent,
+    );
+    if !narrow {
+        let space = (rect.width() - 61.0).max(20.0);
+        let label = truncated(ui, name, semibold(13.5), p.text, space);
+        painter.galley(
+            pos2(rect.left() + 51.0, rect.center().y - 16.0),
+            label,
+            p.text,
+        );
+        painter.text(
+            pos2(rect.left() + 51.0, rect.center().y + 9.0),
+            Align2::LEFT_CENTER,
+            "Local profile",
+            regular(11.5),
+            p.muted,
+        );
+    }
+    response
+        .on_hover_text("Profile settings")
+        .on_hover_cursor(CursorIcon::PointingHand)
 }
 
 fn nav_item(ui: &mut Ui, p: &Palette, page: Page, selected: bool, narrow: bool) -> egui::Response {

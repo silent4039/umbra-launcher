@@ -17,5 +17,8 @@ sevenz-rust2 = { version = "0.20.2", default-features = false, features = ["util
 sysinfo = { version = "0.37.2", default-features = false, features = ["disk", "network", "system"] }
 tempfile = "3"
 ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "platform-verifier", "gzip", "json"] }
-uuid = { version = "1", features = ["v4"] }
+uuid = { version = "1", features = ["serde", "v4"] }
 zip = { version = "9.9.0", default-features = false, features = ["deflate", "deflate64", "bzip2"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Rras", "Win32_Networking_WinSock", "Win32_System_IO"] }

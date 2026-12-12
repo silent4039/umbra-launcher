@@ -21,9 +21,9 @@ For testing with separate data, pass an absolute folder with `cargo run --locked
 - Manual game entries, four cover styles, search, platform filters, sorting, and favourites.
 - Home picks up your last played game with a big Play button, plus recent games, favourites and a live system glance.
 - **Boost**: Game Boost switches to the fastest power plan and raises the game's CPU priority when you press Play, then puts your normal plan back when the game closes. You can also pick a power plan (including unlocking Ultimate Performance), turn Windows Game Mode on or off, close memory-heavy apps and clear old temp files.
-- **Network**: live ping, jitter and loss to eight cloud regions that game servers run in, download and upload graphs, a DNS speed test with one-click switching to Cloudflare, Google or Quad9, and DNS cache flushing. Connect the free Cloudflare WARP VPN in one click (Umbra installs it with winget if needed), or bring your own WireGuard tunnel.
+- **Network**: live ping, jitter and loss to eight cloud regions, download and upload graphs, a DNS speed test, and Windows VPN connections to servers you add.
 - **System**: processor, memory and uptime facts, live CPU, memory and network graphs, per-core load, storage space per drive and the apps using the most memory or CPU, with a button to close them. Windows essentials are never offered for closing.
-- Eight colour themes and three panel transparency levels in Settings.
+- A local profile with a name and sidebar display name, eight colour themes, and three panel transparency levels in Settings.
 - Mods: search Nexus Mods and Thunderstore for a library game, install in one click, switch mods on and off, check for updates and remove them. See below.
 
 ## Modding
@@ -37,13 +37,19 @@ Open **Mods**, pick a game and tell Umbra its folder plus where its mods come fr
 
 Mod data lives in `%APPDATA%\Umbra\mods`. Before shipping Umbra publicly, register it with Nexus Mods to get an app slug for their SSO sign-in; personal keys are meant for personal and testing use.
 
-Changes that need administrator rights (switching DNS, starting or stopping a WireGuard tunnel) ask Windows for permission first. Nothing changes until you turn it on. Umbra does not route your game traffic through its own servers the way ExitLag does: that needs a paid relay network, so the Network page shows you the fastest region instead and lets you add a VPN.
+## VPN locations
+
+Open **Network → Add VPN server** and enter the country, hostname or IP, and protocol for a compatible server you already have access to. Umbra uses the Windows VPN client with **IKEv2** or **SSTP** and username/password EAP authentication. Use the server address and VPN credentials your provider gives you. Umbra creates a per-user Windows connection when you first connect, and Windows handles the credential prompt and storage. No VPN app or driver download is needed.
+
+Filter your saved locations by country. Use **Check pings** to measure the servers while disconnected, then connect to the location you want. Some servers block ping and may still connect. The cloud-region readings farther down the page are separate from the VPN server measurements. Disconnect before switching locations. Switching DNS still asks Windows for administrator permission.
+
+Your Umbra profile in **Settings** is local to this PC. Account sign-in and subscription management are planned.
 
 Automatic game detection, downloads, playtime totals, and editable per-game profiles are planned for future stages. They are listed under Coming soon in the sidebar.
 
 ## Development
 
-`src/app.rs` implements the interface with [egui and eframe](https://docs.rs/eframe/0.33.3/eframe/), `src/widgets.rs` holds the pill buttons, chips, switches and painted line icons, and `src/theme.rs` defines the colour themes. `src/artwork.rs` generates the grayscale artwork, `src/library.rs` manages launcher data and starts games, and `src/monitor.rs` samples hardware usage and keeps a minute of history for the graphs. `src/tools.rs` draws the Boost, Network and System pages. The Windows commands behind them live in `src/boost.rs` (power plans, Game Mode, priority, cleanup) and `src/network.rs` (region pings, DNS, WARP and WireGuard), and run on background threads through `src/tasks.rs` so the window never freezes. `src/mods/` holds modding: `nexus.rs` and `thunderstore.rs` talk to the mod sites, `deploy.rs` unpacks and arranges archives, `store.rs` switches mods on and off safely, and `worker.rs` runs all of it off the UI thread. `src/mods_ui.rs` draws the Mods page.
+`src/app.rs` implements the interface with [egui and eframe](https://docs.rs/eframe/0.33.3/eframe/), `src/widgets.rs` holds the pill buttons, chips, switches and painted line icons, and `src/theme.rs` defines the colour themes. `src/artwork.rs` generates the grayscale artwork, `src/library.rs` manages launcher data and starts games, and `src/monitor.rs` samples hardware usage. `src/tools.rs` draws Boost, Network and System. `src/boost.rs` handles Windows performance commands, `src/network.rs` handles region pings and DNS, and `src/vpn.rs` connects to the [Windows VPN client](https://learn.microsoft.com/en-us/windows/win32/api/rasdlg/nf-rasdlg-rasdialdlgw) and measures VPN server latency. `src/mods/` handles mod searches, downloads, unpacking and deployment.
 
 ```powershell
 cargo fmt --check
