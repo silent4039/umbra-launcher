@@ -240,31 +240,6 @@ impl Monitor {
             threads: self.system.cpus().len(),
         }
     }
-
-    /// Names of network adapters that look like a VPN tunnel and are passing traffic.
-    pub fn vpn_adapters(&self) -> Vec<String> {
-        self.networks
-            .iter()
-            .filter(|(name, data)| {
-                let name = name.to_lowercase();
-                [
-                    "wireguard",
-                    "wg",
-                    "tun",
-                    "tap",
-                    "vpn",
-                    "nord",
-                    "proton",
-                    "mullvad",
-                    "openvpn",
-                ]
-                .iter()
-                .any(|hint| name.contains(hint))
-                    && data.total_received() > 0
-            })
-            .map(|(name, _)| name.clone())
-            .collect()
-    }
 }
 
 /// Processes Umbra never offers to end, because Windows needs them.

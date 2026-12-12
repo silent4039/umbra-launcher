@@ -1,10 +1,9 @@
 //! Network tools: live latency to game regions, DNS speed tests and presets, and
 //! a one-click free VPN (Cloudflare WARP) or a WireGuard tunnel the player already has.
 
-use crate::boost::{self, Outcome, quote};
+use crate::boost::{self, Outcome};
 use std::collections::VecDeque;
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
-use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -279,107 +278,6 @@ pub fn flush_dns() -> Outcome<String> {
     boost::run("ipconfig", &["/flushdns"]).map(|_| "DNS cache cleared.".to_owned())
 }
 
-/* ---------- Cloudflare WARP (free VPN) ---------- */
-
-pub fn warp_cli() -> Option<PathBuf> {
-    let base = std::env::var_os("ProgramFiles")?;
-    let path = PathBuf::from(base)
-        .join("Cloudflare")
-        .join("Cloudflare WARP")
-        .join("warp-cli.exe");
-    path.is_file().then_some(path)
-}
-
-fn warp(args: &[&str]) -> Outcome<String> {
-    let cli = warp_cli().ok_or("Cloudflare WARP is not installed.")?;
-    boost::run(&cli.to_string_lossy(), args)
-}
-
-/// True when WARP reports it is connected.
-pub fn warp_connected() -> Outcome<bool> {
-    let status = warp(&["status"])?;
-    Ok(status.contains("Connected") && !status.contains("Disconnected"))
-}
-
-pub fn warp_connect() -> Outcome<String> {
-    // First use needs the device registered and the terms accepted.
-    let _ = warp(&["--accept-tos", "registration", "new"]);
-    warp(&["--accept-tos", "connect"])?;
-    Ok("Cloudflare WARP connected.".to_owned())
-}
-
-/// Installs WARP with Windows' package manager. Windows may ask for permission.
-pub fn install_warp() -> Outcome<String> {
-    boost::run(
-        "winget",
-        &[
-            "install",
-            "--id",
-            "Cloudflare.Warp",
-            "--exact",
-            "--silent",
-            "--accept-source-agreements",
-            "--accept-package-agreements",
-        ],
-    )
-    .map_err(|error| format!("Could not install Cloudflare WARP. {error}"))?;
-    Ok("Cloudflare WARP installed.".to_owned())
-}
-
-pub fn warp_disconnect() -> Outcome<String> {
-    warp(&["--accept-tos", "disconnect"])?;
-    Ok("Cloudflare WARP disconnected.".to_owned())
-}
-
-/* ---------- WireGuard ---------- */
-
-pub fn wireguard_exe() -> Option<PathBuf> {
-    let base = std::env::var_os("ProgramFiles")?;
-    let path = PathBuf::from(base).join("WireGuard").join("wireguard.exe");
-    path.is_file().then_some(path)
-}
-
-/// WireGuard names a tunnel after its config file.
-pub fn tunnel_name(config: &Path) -> String {
-    // Split by hand so Windows paths read the same on every platform.
-    let path = config.to_string_lossy();
-    let file = path.rsplit(['\\', '/']).next().unwrap_or_default();
-    file.strip_suffix(".conf").unwrap_or(file).to_owned()
-}
-
-pub fn tunnel_running(config: &Path) -> bool {
-    boost::run(
-        "sc",
-        &["query", &format!("WireGuardTunnel${}", tunnel_name(config))],
-    )
-    .is_ok_and(|output| output.contains("RUNNING"))
-}
-
-pub fn connect_vpn(config: &Path) -> Outcome<String> {
-    let exe = wireguard_exe().ok_or("WireGuard is not installed.")?;
-    boost::run_elevated(
-        &exe.to_string_lossy(),
-        &format!("/installtunnelservice \"{}\"", config.display()),
-    )?;
-    Ok(format!("Connected to {}.", tunnel_name(config)))
-}
-
-pub fn disconnect_vpn(config: &Path) -> Outcome<String> {
-    let exe = wireguard_exe().ok_or("WireGuard is not installed.")?;
-    boost::run_elevated(
-        &exe.to_string_lossy(),
-        &format!(
-            "/uninstalltunnelservice {}",
-            quote(&tunnel_name(config)).trim_matches('\'')
-        ),
-    )?;
-    Ok(format!("Disconnected from {}.", tunnel_name(config)))
-}
-
-pub fn open_website(url: &str) -> Outcome<()> {
-    boost::run("explorer", &[url]).map(|_| ()).or(Ok(()))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -393,13 +291,5 @@ mod tests {
         assert_eq!(stats.average(), Some(25.0));
         assert_eq!(stats.jitter(), Some(7.5));
         assert_eq!(stats.loss(), 0.25);
-    }
-
-    #[test]
-    fn tunnel_is_named_after_its_file() {
-        assert_eq!(
-            tunnel_name(Path::new(r"C:\VPN\gaming-uk.conf")),
-            "gaming-uk"
-        );
     }
 }

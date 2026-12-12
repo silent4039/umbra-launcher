@@ -1,4 +1,5 @@
 use crate::theme::{Glass, Theme};
+use crate::vpn::Location;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -23,11 +24,20 @@ pub enum Platform {
     Ubisoft,
     #[serde(rename = "EA")]
     Ea,
+    #[serde(rename = "Battle.net")]
+    BattleNet,
+    #[serde(rename = "Riot Games")]
+    Riot,
+    Rockstar,
+    #[serde(rename = "Amazon Games")]
+    Amazon,
+    #[serde(rename = "itch.io")]
+    Itch,
     Other,
 }
 
 impl Platform {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 13] = [
         Self::Pc,
         Self::Steam,
         Self::Epic,
@@ -35,6 +45,11 @@ impl Platform {
         Self::Gog,
         Self::Ubisoft,
         Self::Ea,
+        Self::BattleNet,
+        Self::Riot,
+        Self::Rockstar,
+        Self::Amazon,
+        Self::Itch,
         Self::Other,
     ];
 
@@ -47,6 +62,11 @@ impl Platform {
             Self::Gog => "GOG",
             Self::Ubisoft => "Ubisoft Connect",
             Self::Ea => "EA",
+            Self::BattleNet => "Battle.net",
+            Self::Riot => "Riot Games",
+            Self::Rockstar => "Rockstar",
+            Self::Amazon => "Amazon Games",
+            Self::Itch => "itch.io",
             Self::Other => "Other",
         }
     }
@@ -65,6 +85,14 @@ pub enum Cover {
 impl Cover {
     pub const ALL: [Self; 4] = [Self::Lunar, Self::Echoes, Self::Fracture, Self::Solstice];
 
+    /// A cover picked from the title, so found games get a mix that stays the same.
+    pub fn for_title(title: &str) -> Self {
+        let sum = title
+            .bytes()
+            .fold(0_usize, |sum, byte| sum.wrapping_add(byte.into()));
+        Self::ALL[sum % Self::ALL.len()]
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Lunar => "Lunar",
@@ -74,6 +102,25 @@ impl Cover {
         }
     }
 }
+
+/// How a game starts when its store has to be involved.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Launch {
+    /// A store link such as `steam://rungameid/570`, opened by Windows.
+    Uri(String),
+    /// A store's own program with arguments, such as the Riot Client.
+    Program { program: PathBuf, args: Vec<String> },
+}
+
+/// Store links Umbra is willing to open. Anything else in a library file is refused.
+const LAUNCH_LINKS: [&str; 5] = [
+    "steam://rungameid/",
+    "com.epicgames.launcher://apps/",
+    "uplay://launch/",
+    "amazon-games://play/",
+    r"shell:AppsFolder\",
+];
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -86,13 +133,51 @@ pub struct Game {
     pub favorite: bool,
     pub added_at: u64,
     pub last_played: Option<u64>,
+    #[serde(default)]
+    pub boost_on_launch: bool,
+    /// Set when the game goes through its store instead of its exe.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launch: Option<Launch>,
+    /// Which installed game a scan matched this to, such as `steam:570`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
 }
 
 impl Game {
+    /// True when the store starts the game, so the process we start is not the game itself.
+    pub fn via_store(&self) -> bool {
+        self.launch.is_some()
+    }
+
     pub fn spawn(&self) -> io::Result<Child> {
-        validate_executable(&self.executable)?;
-        let mut command = Command::new(&self.executable);
-        command.current_dir(self.executable.parent().expect("validated absolute path"));
+        let mut command = match &self.launch {
+            None => {
+                validate_executable(&self.executable)?;
+                let mut command = Command::new(&self.executable);
+                command.current_dir(self.executable.parent().expect("validated absolute path"));
+                command
+            }
+            Some(Launch::Program { program, args }) => {
+                validate_executable(program)?;
+                let mut command = Command::new(program);
+                command
+                    .args(args)
+                    .current_dir(program.parent().expect("validated absolute path"));
+                command
+            }
+            Some(Launch::Uri(link)) => {
+                if !is_store_link(link) {
+                    return Err(io::Error::other("This game has an unknown store link."));
+                }
+                let mut command = Command::new(if cfg!(windows) {
+                    "explorer.exe"
+                } else {
+                    "xdg-open"
+                });
+                command.arg(link);
+                command
+            }
+        };
         command
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -107,18 +192,54 @@ impl Game {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LocalProfile {
+    pub name: String,
+    pub display_name: String,
+}
+
+impl LocalProfile {
+    pub fn label(&self) -> &str {
+        if !self.display_name.trim().is_empty() {
+            self.display_name.trim()
+        } else if !self.name.trim().is_empty() {
+            self.name.trim()
+        } else {
+            "Set up your profile"
+        }
+    }
+
+    pub fn initial(&self) -> char {
+        if self.name.trim().is_empty() && self.display_name.trim().is_empty() {
+            return 'U';
+        }
+        self.label()
+            .chars()
+            .next()
+            .and_then(|letter| letter.to_uppercase().next())
+            .unwrap_or('U')
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Preferences {
     pub background_effects: bool,
     /// Let the background waves drift slowly. Off keeps them still.
     pub background_motion: bool,
+    /// Look for installed games from every store when Umbra starts.
+    pub find_games: bool,
+    /// Extra folders where each subfolder is a game.
+    pub game_folders: Vec<PathBuf>,
+    /// Found games the player removed, by source, so scans leave them out.
+    pub hidden_games: Vec<String>,
     pub theme: Theme,
     pub glass: Glass,
     /// Switch to a high performance power plan and raise game priority while playing.
     pub boost_games: bool,
-    /// A WireGuard tunnel config the player chose, if any.
-    pub vpn_config: Option<PathBuf>,
+    pub profile: LocalProfile,
+    pub vpn_locations: Vec<Location>,
 }
 
 impl Default for Preferences {
@@ -126,12 +247,23 @@ impl Default for Preferences {
         Self {
             background_effects: true,
             background_motion: true,
+            find_games: true,
+            game_folders: Vec::new(),
+            hidden_games: Vec::new(),
             theme: Theme::default(),
             glass: Glass::default(),
             boost_games: false,
-            vpn_config: None,
+            profile: LocalProfile::default(),
+            vpn_locations: Vec::new(),
         }
     }
+}
+
+/// What a scan changed in the library.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Synced {
+    pub added: Vec<String>,
+    pub removed: Vec<String>,
 }
 
 pub struct Library {
@@ -166,7 +298,7 @@ impl Library {
                 || !ids.insert(&game.id)
                 || game.title.trim().is_empty()
                 || game.title.chars().count() > 100
-                || !game.executable.is_absolute()
+                || !(game.executable.is_absolute() || game.launch.is_some())
         }) {
             return Err(io::Error::other(
                 "Invalid game data. The saved library was left untouched.",
@@ -219,12 +351,85 @@ impl Library {
             favorite: false,
             added_at: timestamp(),
             last_played: None,
+            boost_on_launch: false,
+            launch: None,
+            source: None,
         });
         self.replace(updated)
     }
 
+    /// Brings the library in line with a scan: adds new finds, refreshes how known ones
+    /// start, and drops found games whose files are gone. Games the player added stay put.
+    pub fn sync_detected(
+        &mut self,
+        found: &[crate::detect::Detected],
+        hidden: &[String],
+    ) -> io::Result<Synced> {
+        let mut updated = self.games.clone();
+        let mut synced = Synced::default();
+        let found_sources: std::collections::HashSet<&str> =
+            found.iter().map(|game| game.source.as_str()).collect();
+        updated.retain(|game| {
+            let Some(source) = &game.source else {
+                return true;
+            };
+            let gone = !found_sources.contains(source.as_str())
+                && !game.executable.exists()
+                // An unplugged drive is not an uninstall.
+                && game.executable.ancestors().last().is_some_and(Path::exists);
+            if gone {
+                synced.removed.push(game.title.clone());
+            }
+            !gone
+        });
+        for detected in found {
+            if hidden.contains(&detected.source) {
+                continue;
+            }
+            if let Some(game) = updated
+                .iter_mut()
+                .find(|game| game.source.as_deref() == Some(detected.source.as_str()))
+            {
+                // Keep the player's choices, refresh where the game lives.
+                game.executable = detected.executable.clone();
+                game.launch = detected.launch.clone();
+                continue;
+            }
+            let key = executable_key(&detected.executable);
+            if updated
+                .iter()
+                .any(|game| game.source.is_none() && executable_key(&game.executable) == key)
+            {
+                // Suppress the duplicate without letting future scans own the manual entry.
+                continue;
+            }
+            updated.push(Game {
+                id: Uuid::new_v4().to_string(),
+                title: detected.title.clone(),
+                platform: detected.platform,
+                art: Cover::for_title(&detected.title),
+                executable: detected.executable.clone(),
+                favorite: false,
+                added_at: timestamp(),
+                last_played: None,
+                boost_on_launch: false,
+                launch: detected.launch.clone(),
+                source: Some(detected.source.clone()),
+            });
+            synced.added.push(detected.title.clone());
+        }
+        if updated != self.games {
+            self.replace(updated)?;
+        }
+        Ok(synced)
+    }
+
     pub fn toggle_favorite(&mut self, id: &str) -> io::Result<()> {
         self.update(id, |game| game.favorite = !game.favorite)
+    }
+
+    pub fn set_launch_boost(&mut self, id: &str, enabled: bool) -> io::Result<()> {
+        self.update(id, |game| game.boost_on_launch = enabled)
     }
 
     pub fn record_launch(&mut self, id: &str) -> io::Result<()> {
@@ -273,6 +478,11 @@ pub fn is_open_elsewhere(directory: &Path) -> bool {
         .write(true)
         .open(directory.join("library.lock"))
         .is_ok_and(|lock| matches!(lock.try_lock(), Err(std::fs::TryLockError::WouldBlock)))
+}
+
+fn is_store_link(link: &str) -> bool {
+    LAUNCH_LINKS.iter().any(|prefix| link.starts_with(prefix))
+        && !link.chars().any(|c| c.is_control() || c == '"' || c == ' ')
 }
 
 fn validate_executable(path: &Path) -> io::Result<()> {
@@ -387,6 +597,81 @@ mod tests {
     }
 
     #[test]
+    fn syncs_found_games_without_touching_the_players_own() -> io::Result<()> {
+        use crate::detect::Detected;
+        let directory = tempfile::tempdir()?;
+        let steam_game = directory.path().join("Dota 2");
+        let manual = directory.path().join("Manual.exe");
+        let gone = directory.path().join("Gone");
+        fs::create_dir_all(&steam_game)?;
+        fs::create_dir_all(&gone)?;
+        fs::write(&manual, b"Fixture")?;
+        let found =
+            |source: &str, title: &str, executable: &Path, launch: Option<Launch>| Detected {
+                source: source.into(),
+                title: title.into(),
+                platform: Platform::Steam,
+                executable: executable.to_owned(),
+                launch,
+                install_dir: executable.to_owned(),
+            };
+        let mut library = Library::open(directory.path().to_owned())?;
+        library.add("My manual game", Platform::Pc, Cover::Lunar, manual.clone())?;
+        let first = [
+            found(
+                "steam:570",
+                "Dota 2",
+                &steam_game,
+                Some(Launch::Uri("steam://rungameid/570".into())),
+            ),
+            found("folder:manual", "Manual", &manual, None),
+            found("gog:1", "Gone", &gone, None),
+            found("epic:Hidden", "Hidden", &steam_game, None),
+        ];
+        let synced = library.sync_detected(&first, &["epic:Hidden".into()])?;
+        assert_eq!(synced.added, ["Dota 2", "Gone"]);
+        assert_eq!(library.games().len(), 3);
+        let manual_game = &library.games()[0];
+        assert_eq!(manual_game.title, "My manual game");
+        assert_eq!(manual_game.source, None);
+        assert_eq!(manual_game.launch, None);
+        let dota = library.games()[1].id.clone();
+        library.toggle_favorite(&dota)?;
+
+        // Next scan: Gone was uninstalled and the manual executable is unavailable.
+        fs::remove_dir(&gone)?;
+        fs::remove_file(&manual)?;
+        let synced = library.sync_detected(&first[..1], &[])?;
+        assert_eq!(
+            synced,
+            Synced {
+                added: vec![],
+                removed: vec!["Gone".into()]
+            }
+        );
+        drop(library);
+        let reopened = Library::open(directory.path().to_owned())?;
+        assert_eq!(reopened.games().len(), 2);
+        assert_eq!(reopened.games()[0].title, "My manual game");
+        assert!(reopened.games()[1].favorite);
+        assert_eq!(
+            reopened.games()[1].launch,
+            Some(Launch::Uri("steam://rungameid/570".into()))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn refuses_unknown_store_links() {
+        assert!(is_store_link("steam://rungameid/570"));
+        assert!(is_store_link(
+            r"shell:AppsFolder\Microsoft.Game_8wekyb3d8bbwe!Game"
+        ));
+        assert!(!is_store_link("file:///C:/Windows/System32/cmd.exe"));
+        assert!(!is_store_link("steam://rungameid/570 --evil"));
+    }
+
+    #[test]
     fn older_preferences_keep_their_setting() -> io::Result<()> {
         let directory = tempfile::tempdir()?;
         fs::write(
@@ -397,6 +682,39 @@ mod tests {
         let preferences = library.preferences()?;
         assert!(!preferences.background_effects);
         assert_eq!(preferences.theme, Theme::Mono);
+        assert_eq!(preferences.profile, LocalProfile::default());
+        assert!(preferences.vpn_locations.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn local_profile_and_vpn_locations_persist() -> io::Result<()> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().to_owned();
+        let library = Library::open(path.clone())?;
+        let preferences = Preferences {
+            profile: LocalProfile {
+                name: "Jamie".into(),
+                display_name: "Moonlight".into(),
+            },
+            vpn_locations: vec![
+                Location::new(
+                    "United Kingdom",
+                    "London",
+                    "uk.example.com",
+                    crate::vpn::Protocol::Ikev2,
+                )
+                .unwrap(),
+                Location::new("Germany", "", "de.example.com", crate::vpn::Protocol::Sstp).unwrap(),
+            ],
+            ..Preferences::default()
+        };
+        library.save_preferences(&preferences)?;
+        drop(library);
+        let restored = Library::open(path)?.preferences()?;
+        assert_eq!(restored, preferences);
+        assert_eq!(restored.profile.label(), "Moonlight");
+        assert_eq!(restored.profile.initial(), 'M');
         Ok(())
     }
 
@@ -425,6 +743,9 @@ mod tests {
             favorite: false,
             added_at: 0,
             last_played: None,
+            boost_on_launch: false,
+            launch: None,
+            source: None,
         };
         assert!(game.spawn()?.wait()?.success());
         Ok(())

@@ -6,6 +6,8 @@
 mod app;
 mod artwork;
 mod boost;
+mod detect;
+mod game_tools;
 mod library;
 mod mods;
 mod monitor;
@@ -14,6 +16,8 @@ mod paths;
 mod tasks;
 mod theme;
 mod tools;
+mod vpn;
+mod vpn_ui;
 mod widgets;
 
 use std::path::PathBuf;
