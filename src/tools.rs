@@ -967,7 +967,7 @@ impl Umbra {
         widgets::glass(p, 20).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.horizontal(|ui| {
-                ui.label(strong("Top apps", 17.0, p.text));
+                ui.label(strong("Top apps", 18.0, p.text));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     widgets::segmented(ui, p, &mut by_cpu, &[(false, "Memory"), (true, "CPU")]);
                 });
@@ -1064,7 +1064,7 @@ impl<T: Send + 'static> Pollable for Pending<T> {
 fn card(ui: &mut Ui, p: &Palette, title: &str, description: &str, content: impl FnOnce(&mut Ui)) {
     widgets::glass(p, 20).show(ui, |ui| {
         ui.set_min_width(ui.available_width());
-        ui.label(strong(title, 17.0, p.text));
+        ui.label(strong(title, 18.0, p.text));
         ui.add_space(2.0);
         paragraph(ui, text(description, 13.0, p.muted));
         ui.add_space(14.0);

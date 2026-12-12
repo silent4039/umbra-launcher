@@ -20,7 +20,7 @@ For testing with separate data, pass an absolute folder with `cargo run --locked
 
 - **Finds your games by itself**: installed games from Steam, Epic Games, Xbox app and Microsoft Store, GOG Galaxy, Ubisoft Connect, EA app, Battle.net, Riot Client, Rockstar Games Launcher, Amazon Games and itch.io show up in the Library on start. See below.
 - Manual game entries, four cover styles, search, store filters, sorting, and favourites. Click a cover to open the game profile.
-- Home links to your last played game's profile, plus recent games, favourites and a live system glance.
+- **Home**: a banner that cycles through your latest and favourite games over their own blurred art, then shelves of covers for Continue playing, Favourites and Recently added that scroll sideways. Back and forward buttons (or Alt+Left/Right and the mouse side buttons) retrace where you have been.
 - **Boost**: Game Boost switches to the fastest power plan and raises the game's CPU priority when you press Play, then puts your normal plan back when the game closes. You can also pick a power plan (including unlocking Ultimate Performance), turn Windows Game Mode on or off, close memory-heavy apps and clear old temp files.
 - **Network**: live ping, jitter and loss to eight cloud regions, download and upload graphs, a DNS speed test, and Windows VPN connections to servers you add.
 - **System**: processor, memory and uptime facts, live CPU, memory and network graphs, per-core load, storage space per drive and the apps using the most memory or CPU, with a button to close them. Windows essentials are never offered for closing.
@@ -51,7 +51,7 @@ Store-launched games skip Game Boost's priority raise for now, because the proce
 
 ## Game profiles
 
-Open a game from its Library card. The profile has launch and favourite controls, and you can remove the Library entry from **More**. **Optimize game** sets Windows' graphics preference for the detected game executable. Direct launches can also opt into Umbra's Game Boost per game.
+Open a game from its Library card or the Home banner. The page sits over the game's blurred art, with a Play button (its arrow offers Play with Game Boost and opening the install folder), favourite, and a **More** menu to mod or remove the game. **Activity** shows total play time for games Umbra starts directly, when you last played and when it was added; **Details** shows the store, how it starts, its program and folder. **Optimize game** sets Windows' graphics preference for the detected game executable. Direct launches can also opt into Umbra's Game Boost per game.
 
 **Mod this game** opens the Mods page for the current title. **Find WeMod trainers** searches the [WeMod / Wand catalog](https://www.wemod.com/cheats) for the title. Trainer availability depends on the store and game version. For supported built-in cheats, the profile can copy commands for use in the game's single-player console or chat.
 

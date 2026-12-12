@@ -5,7 +5,7 @@ use crate::library::Game;
 use crate::theme::Palette;
 use crate::widgets::{self, Icon, Kind, Size, display};
 use eframe::egui::{
-    self, Align, Frame, Label, Layout, Rect, RichText, Sense, Stroke, StrokeKind, Ui, UiBuilder,
+    self, Align, Color32, Frame, Label, Layout, Rect, RichText, Sense, Stroke, StrokeKind, Ui,
     pos2, vec2,
 };
 
@@ -16,113 +16,173 @@ impl Umbra {
     }
 
     pub(super) fn game_profile(&mut self, ui: &mut Ui, p: &Palette, game: &Game) {
-        if widgets::pill(
-            ui,
-            p,
-            "Back to library",
-            None,
-            Kind::Ghost,
-            Size::Small,
-            None,
-        )
-        .clicked()
-        {
-            self.selected_game = None;
-            return;
+        let download = self.preferences.cover_art;
+        let cover = self
+            .covers
+            .get(ui.ctx(), game, download)
+            .map(|cover| (cover.texture.clone(), cover.backdrop.clone(), cover.aspect));
+        // The game's own art, blurred, sits behind the top of the page.
+        if let Some((_, backdrop, _)) = &cover {
+            let page = ui.max_rect();
+            let area = Rect::from_min_max(
+                pos2(ui.clip_rect().left(), page.top() - 20.0),
+                pos2(ui.clip_rect().right(), page.top() + 520.0),
+            );
+            paint_backdrop(ui.painter(), backdrop, area);
         }
-        ui.add_space(12.0);
-        let width = ui.available_width();
-        let (hero, _) = ui.allocate_exact_size(vec2(width, 226.0), Sense::hover());
-        ui.painter().rect_filled(hero, 22, p.glass_strong);
-        let right = if width > 670.0 {
-            let size = vec2((width * 0.35).min(370.0), 182.0);
-            let cover =
-                Rect::from_min_size(pos2(hero.right() - size.x - 22.0, hero.top() + 22.0), size);
-            let download = self.preferences.cover_art;
-            let texture = match self.covers.get(ui.ctx(), game, download) {
-                Some(art) => &art.texture,
-                None => self.artwork.cover(game.art),
-            };
-            artwork::paint_fill(ui.painter(), texture, cover, 16);
-            cover.left() - 20.0
-        } else {
-            hero.right() - 22.0
-        };
-        ui.painter()
-            .rect_stroke(hero, 22, Stroke::new(1.0_f32, p.line), StrokeKind::Inside);
-        let mut info = ui.new_child(
-            UiBuilder::new()
-                .max_rect(Rect::from_min_max(
-                    hero.min + vec2(24.0, 21.0),
-                    pos2(right, hero.bottom() - 18.0),
-                ))
-                .layout(Layout::top_down(Align::Min)),
-        );
-        info.label(text(game.platform.label(), 13.0, p.muted));
-        info.add_space(4.0);
-        let title_size = if width > 840.0 { 42.0 } else { 35.0 };
-        info.add(
-            Label::new(
-                RichText::new(&game.title)
-                    .font(display(title_size))
-                    .extra_letter_spacing(widgets::tracking(title_size))
-                    .color(p.text),
-            )
-            .truncate(),
-        )
-        .on_hover_text(&game.title);
-        info.label(text(
-            game.last_played.map_or_else(
-                || "Not played yet".into(),
-                |time| format!("Last played {}", time_ago(time)),
-            ),
-            13.0,
-            p.muted,
-        ));
-        info.add_space(12.0);
-        info.horizontal_wrapped(|ui| {
-            if widgets::pill(
-                ui,
-                p,
-                "Launch game",
-                Some(Icon::Play),
-                Kind::Primary,
-                Size::Normal,
-                None,
-            )
-            .clicked()
-            {
-                self.handle_game(GameAction::Play, game);
-            }
-            if widgets::pill(
-                ui,
-                p,
-                if game.favorite {
-                    "Favourited"
-                } else {
-                    "Favourite"
-                },
-                Some(if game.favorite {
-                    Icon::StarFilled
-                } else {
-                    Icon::Star
-                }),
-                Kind::Ghost,
-                Size::Normal,
-                None,
-            )
-            .clicked()
-            {
-                self.handle_game(GameAction::Favorite, game);
-            }
-            ui.menu_button("More", |ui| {
-                if ui.button("Remove from library").clicked() {
-                    ui.close();
-                    self.handle_game(GameAction::Remove, game);
-                }
-            });
-        });
 
+        let width = ui.available_width();
+        ui.add_space(18.0);
+        let mut action = None;
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 28.0;
+            // Box art on the left, like a shelf in a shop.
+            let art_size = if width > 760.0 {
+                vec2(168.0, 252.0)
+            } else {
+                vec2(120.0, 180.0)
+            };
+            let (art, _) = ui.allocate_exact_size(art_size, Sense::hover());
+            ui.painter().add(
+                egui::epaint::Shadow {
+                    offset: [0, 16],
+                    blur: 36,
+                    spread: 0,
+                    color: Color32::from_black_alpha(150),
+                }
+                .as_shape(art, egui::CornerRadius::same(14)),
+            );
+            match &cover {
+                Some((texture, _, aspect)) if (0.55..=0.8).contains(aspect) => {
+                    artwork::paint_fill(ui.painter(), texture, art, 14);
+                }
+                Some((texture, _, aspect)) => {
+                    artwork::paint_fill(ui.painter(), self.artwork.cover(game.art), art, 14);
+                    let fit = vec2(art.width() - 20.0, (art.width() - 20.0) / aspect.max(0.1));
+                    artwork::paint_fill(
+                        ui.painter(),
+                        texture,
+                        Rect::from_center_size(art.center(), fit),
+                        8,
+                    );
+                }
+                None => artwork::paint_fill(ui.painter(), self.artwork.cover(game.art), art, 14),
+            }
+            ui.painter().rect_stroke(
+                art,
+                14,
+                Stroke::new(1.0_f32, Color32::from_white_alpha(36)),
+                StrokeKind::Inside,
+            );
+            ui.allocate_ui_with_layout(
+                vec2(ui.available_width(), art_size.y),
+                Layout::top_down(Align::Min),
+                |ui| {
+                    ui.add_space(art_size.y * 0.18);
+                    ui.label(
+                        RichText::new(game.platform.label().to_uppercase())
+                            .font(widgets::semibold(12.0))
+                            .extra_letter_spacing(1.2)
+                            .color(Color32::from_gray(200)),
+                    );
+                    ui.add_space(6.0);
+                    let title_size = if width > 840.0 { 46.0 } else { 36.0 };
+                    ui.add(
+                        Label::new(
+                            RichText::new(&game.title)
+                                .font(display(title_size))
+                                .extra_letter_spacing(widgets::tracking(title_size))
+                                .color(Color32::WHITE),
+                        )
+                        .truncate(),
+                    )
+                    .on_hover_text(&game.title);
+                    ui.add_space(18.0);
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 10.0;
+                        action = action.or(play_split(ui, p, game));
+                        ui.add_space(4.0);
+                        let star = if game.favorite {
+                            Icon::StarFilled
+                        } else {
+                            Icon::Star
+                        };
+                        if widgets::icon_button(
+                            ui,
+                            p,
+                            star,
+                            48.0,
+                            if game.favorite { p.accent } else { p.text },
+                            Color32::from_white_alpha(22),
+                        )
+                        .on_hover_text(if game.favorite {
+                            "Remove from favourites"
+                        } else {
+                            "Add to favourites"
+                        })
+                        .clicked()
+                        {
+                            action = Some(ProfileAction::Favourite);
+                        }
+                        let more = widgets::icon_button(
+                            ui,
+                            p,
+                            Icon::More,
+                            48.0,
+                            p.text,
+                            Color32::from_white_alpha(22),
+                        )
+                        .on_hover_text("More");
+                        egui::Popup::menu(&more).width(220.0).show(|ui| {
+                            ui.set_width(220.0);
+                            let mut item = |ui: &mut Ui, label: &str, chosen: ProfileAction| {
+                                if ui
+                                    .add(egui::Button::new(text(label, 13.5, p.text)).frame(false))
+                                    .clicked()
+                                {
+                                    action = Some(chosen);
+                                }
+                            };
+                            item(ui, "Open install folder", ProfileAction::Folder);
+                            item(ui, "Mod this game", ProfileAction::Mods);
+                            ui.separator();
+                            item(ui, "Remove from library", ProfileAction::Remove);
+                        });
+                    });
+                },
+            );
+        });
+        ui.add_space(30.0);
+        if width >= 880.0 {
+            ui.columns(2, |columns| {
+                activity_panel(&mut columns[0], p, game);
+                details_panel(&mut columns[1], p, game);
+            });
+        } else {
+            activity_panel(ui, p, game);
+            ui.add_space(12.0);
+            details_panel(ui, p, game);
+        }
+        match action {
+            Some(ProfileAction::Play) => self.handle_game(GameAction::Play, game),
+            Some(ProfileAction::PlayBoosted) => {
+                if let Ok(library) = &mut self.library {
+                    let _ = library.set_launch_boost(&game.id, true);
+                }
+                let mut boosted = game.clone();
+                boosted.boost_on_launch = true;
+                self.handle_game(GameAction::Play, &boosted);
+            }
+            Some(ProfileAction::Favourite) => self.handle_game(GameAction::Favorite, game),
+            Some(ProfileAction::Remove) => self.handle_game(GameAction::Remove, game),
+            Some(ProfileAction::Mods) => self.open_mods_for(&game.id),
+            Some(ProfileAction::Folder) => {
+                if let Err(error) = open_folder(&install_folder(game)) {
+                    self.notify(format!("Could not open the folder. {error}"));
+                }
+            }
+            None => {}
+        }
         ui.add_space(16.0);
         if ui.available_width() >= 880.0 {
             ui.columns(2, |columns| {
@@ -139,7 +199,7 @@ impl Umbra {
     fn optimization_card(&mut self, ui: &mut Ui, p: &Palette, game: &Game) {
         profile_panel(p).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
-            ui.label(strong("Optimize game", 19.0, p.text));
+            ui.label(strong("Optimize game", 18.0, p.text));
             ui.label(text(
                 "Set a graphics preference for this game on PCs with more than one GPU.",
                 13.0,
@@ -215,7 +275,7 @@ impl Umbra {
     fn game_addons_card(&mut self, ui: &mut Ui, p: &Palette, game: &Game) {
         profile_panel(p).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
-            ui.label(strong("Mods and cheats", 19.0, p.text));
+            ui.label(strong("Mods and cheats", 18.0, p.text));
             ui.label(text("Open mods for this game or check the WeMod / Wand catalog for single-player trainers.", 13.0, p.muted));
             ui.add_space(10.0);
             ui.horizontal_wrapped(|ui| {
@@ -249,10 +309,242 @@ impl Umbra {
     }
 }
 
+#[derive(Clone, Copy)]
+enum ProfileAction {
+    Play,
+    PlayBoosted,
+    Favourite,
+    Remove,
+    Mods,
+    Folder,
+}
+
+/// A big Play pill with a little arrow beside it for other ways to start.
+fn play_split(ui: &mut Ui, p: &Palette, game: &Game) -> Option<ProfileAction> {
+    let mut action = None;
+    ui.spacing_mut().item_spacing.x = 2.0;
+    if widgets::pill(
+        ui,
+        p,
+        "Play",
+        Some(Icon::Play),
+        Kind::Primary,
+        Size::Large,
+        Some(140.0),
+    )
+    .clicked()
+    {
+        action = Some(ProfileAction::Play);
+    }
+    if !game.via_store() {
+        let caret = widgets::pill(
+            ui,
+            p,
+            "",
+            Some(Icon::CaretDown),
+            Kind::Primary,
+            Size::Large,
+            Some(48.0),
+        )
+        .on_hover_text("More ways to play");
+        egui::Popup::menu(&caret).width(230.0).show(|ui| {
+            ui.set_width(230.0);
+            if ui
+                .add(egui::Button::new(text("Play with Game Boost", 13.5, p.text)).frame(false))
+                .on_hover_text("Fastest power plan and high priority while it runs")
+                .clicked()
+            {
+                action = Some(ProfileAction::PlayBoosted);
+            }
+            if ui
+                .add(egui::Button::new(text("Open install folder", 13.5, p.text)).frame(false))
+                .clicked()
+            {
+                action = Some(ProfileAction::Folder);
+            }
+        });
+    }
+    ui.spacing_mut().item_spacing.x = 10.0;
+    action
+}
+
+/// When and how much the game was played.
+fn activity_panel(ui: &mut Ui, p: &Palette, game: &Game) {
+    profile_panel(p).show(ui, |ui| {
+        ui.set_min_width(ui.available_width());
+        ui.label(strong("Activity", 18.0, p.text));
+        ui.add_space(10.0);
+        let played = match game.play_seconds {
+            0 if game.via_store() => "Tracked by the store".to_owned(),
+            0 => "None yet".to_owned(),
+            seconds => play_time(seconds),
+        };
+        let rows = [
+            (Icon::Controller, "Total play time", played),
+            (
+                Icon::Clock,
+                "Last played",
+                game.last_played
+                    .map_or_else(|| "Never".to_owned(), time_ago),
+            ),
+            (Icon::Calendar, "Added to Umbra", time_ago(game.added_at)),
+        ];
+        for (index, (icon, label, value)) in rows.into_iter().enumerate() {
+            if index > 0 {
+                divider(ui, p);
+            }
+            activity_row(ui, p, icon, label, &value);
+        }
+    });
+}
+
+fn activity_row(ui: &mut Ui, p: &Palette, icon: Icon, label: &str, value: &str) {
+    ui.horizontal(|ui| {
+        let (badge, _) = ui.allocate_exact_size(vec2(40.0, 40.0), Sense::hover());
+        ui.painter()
+            .circle_filled(badge.center(), 20.0, Color32::from_white_alpha(14));
+        widgets::paint_icon(
+            ui.painter(),
+            Rect::from_center_size(badge.center(), vec2(19.0, 19.0)),
+            icon,
+            p.text,
+        );
+        ui.add_space(6.0);
+        ui.vertical(|ui| {
+            ui.add_space(1.0);
+            ui.label(strong(label, 14.0, p.text));
+            ui.label(text(value, 13.0, p.muted));
+        });
+    });
+}
+
+/// Where the game lives and how it starts.
+fn details_panel(ui: &mut Ui, p: &Palette, game: &Game) {
+    profile_panel(p).show(ui, |ui| {
+        ui.set_min_width(ui.available_width());
+        ui.label(strong("Details", 18.0, p.text));
+        ui.add_space(10.0);
+        let folder = install_folder(game);
+        let rows = [
+            ("Store", game.platform.label().to_owned()),
+            (
+                "Starts through",
+                if game.via_store() {
+                    format!("{} app", game.platform.label())
+                } else {
+                    "Umbra, directly".to_owned()
+                },
+            ),
+            (
+                "Program",
+                game.executable.file_name().map_or_else(
+                    || "Unknown".to_owned(),
+                    |name| name.to_string_lossy().into_owned(),
+                ),
+            ),
+            ("Folder", folder.display().to_string()),
+        ];
+        for (index, (label, value)) in rows.into_iter().enumerate() {
+            if index > 0 {
+                divider(ui, p);
+            }
+            ui.horizontal(|ui| {
+                ui.set_min_height(30.0);
+                let (label_rect, _) = ui.allocate_exact_size(vec2(120.0, 20.0), Sense::hover());
+                ui.painter().text(
+                    label_rect.left_center(),
+                    egui::Align2::LEFT_CENTER,
+                    label,
+                    widgets::regular(13.5),
+                    p.muted,
+                );
+                ui.add(Label::new(strong(value.clone(), 13.5, p.text)).truncate())
+                    .on_hover_text(value);
+            });
+        }
+    });
+}
+
+/// The folder holding the game's program.
+fn install_folder(game: &Game) -> std::path::PathBuf {
+    if game.executable.is_dir() {
+        game.executable.clone()
+    } else {
+        game.executable
+            .parent()
+            .map_or_else(|| game.executable.clone(), std::path::Path::to_path_buf)
+    }
+}
+
+fn open_folder(folder: &std::path::Path) -> std::io::Result<()> {
+    if !folder.is_dir() {
+        return Err(std::io::Error::other("It is not on this PC any more."));
+    }
+    std::process::Command::new(if cfg!(windows) {
+        "explorer.exe"
+    } else {
+        "xdg-open"
+    })
+    .arg(folder)
+    .spawn()
+    .map(|_| ())
+}
+
+/// "3h 46m" style, the way launchers show it.
+fn play_time(seconds: u64) -> String {
+    let minutes = seconds / 60;
+    match (minutes / 60, minutes % 60) {
+        (0, 0) => "Under a minute".to_owned(),
+        (0, minutes) => format!("{minutes}m"),
+        (hours, minutes) => format!("{hours}h {minutes}m"),
+    }
+}
+
+/// Blurred art fading out at every edge, so the page seems lit by the game.
+fn paint_backdrop(painter: &egui::Painter, texture: &egui::TextureHandle, rect: Rect) {
+    let uv = artwork::cover_uv(texture, rect);
+    let columns = [0.0, 0.12, 0.5, 0.88, 1.0];
+    let rows = [0.0, 0.18, 0.45, 1.0];
+    let column_alpha = [0.0, 1.0, 1.0, 1.0, 0.0];
+    let row_alpha = [0.0, 0.62, 0.45, 0.0];
+    let mut mesh = egui::Mesh::with_texture(texture.id());
+    for (row, &v) in rows.iter().enumerate() {
+        for (column, &u) in columns.iter().enumerate() {
+            let alpha = column_alpha[column] * row_alpha[row];
+            mesh.vertices.push(egui::epaint::Vertex {
+                pos: rect.lerp_inside(vec2(u, v)),
+                uv: uv.lerp_inside(vec2(u, v)),
+                color: Color32::WHITE.gamma_multiply(alpha),
+            });
+        }
+    }
+    let stride = columns.len() as u32;
+    for row in 0..rows.len() as u32 - 1 {
+        for column in 0..stride - 1 {
+            let a = row * stride + column;
+            mesh.add_triangle(a, a + 1, a + stride);
+            mesh.add_triangle(a + 1, a + stride + 1, a + stride);
+        }
+    }
+    painter.add(mesh);
+}
+
 fn profile_panel(p: &Palette) -> Frame {
     Frame::new()
         .fill(p.glass)
         .stroke(Stroke::new(1.0_f32, p.line))
         .corner_radius(18)
         .inner_margin(egui::Margin::same(18))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::play_time;
+
+    #[test]
+    fn play_time_reads_like_a_launcher() {
+        assert_eq!(play_time(20), "Under a minute");
+        assert_eq!(play_time(46 * 60), "46m");
+        assert_eq!(play_time(3 * 3600 + 46 * 60 + 10), "3h 46m");
+    }
 }

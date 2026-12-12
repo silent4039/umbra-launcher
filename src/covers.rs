@@ -23,6 +23,8 @@ const RETRY_MISSING: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 /// A loaded cover and its shape.
 pub struct Cover {
     pub texture: TextureHandle,
+    /// A tiny, softened copy for blurred page and hero backdrops.
+    pub backdrop: TextureHandle,
     /// Width divided by height. Tall box art is about 0.67.
     pub aspect: f32,
 }
@@ -32,6 +34,72 @@ impl Cover {
     pub fn is_tall(&self) -> bool {
         (0.55..=0.8).contains(&self.aspect)
     }
+}
+
+/// Shrinks a picture to a few dozen pixels and smooths it. Drawn large with
+/// linear filtering, that reads as a soft, heavy blur at almost no cost.
+pub fn blurred(image: &ColorImage) -> ColorImage {
+    const WIDTH: usize = 24;
+    let [source_width, source_height] = image.size;
+    if source_width == 0 || source_height == 0 {
+        return ColorImage::new([1, 1], vec![egui::Color32::BLACK]);
+    }
+    let height = ((WIDTH * source_height) / source_width).clamp(8, 64);
+    // Average every source pixel into its cell.
+    let mut sums = vec![[0u32; 4]; WIDTH * height];
+    for y in 0..source_height {
+        let cell_y = y * height / source_height;
+        for x in 0..source_width {
+            let cell = cell_y * WIDTH + x * WIDTH / source_width;
+            let [r, g, b, _] = image.pixels[y * source_width + x].to_array();
+            let sum = &mut sums[cell];
+            sum[0] += u32::from(r);
+            sum[1] += u32::from(g);
+            sum[2] += u32::from(b);
+            sum[3] += 1;
+        }
+    }
+    let mut pixels: Vec<[f32; 3]> = sums
+        .iter()
+        .map(|sum| {
+            let count = sum[3].max(1) as f32;
+            [
+                sum[0] as f32 / count,
+                sum[1] as f32 / count,
+                sum[2] as f32 / count,
+            ]
+        })
+        .collect();
+    // Two box passes round off the cell edges.
+    for _ in 0..2 {
+        let previous = pixels.clone();
+        for y in 0..height {
+            for x in 0..WIDTH {
+                let mut total = [0.0; 3];
+                let mut count = 0.0;
+                for dy in -1i32..=1 {
+                    for dx in -1i32..=1 {
+                        let (nx, ny) = (x as i32 + dx, y as i32 + dy);
+                        if nx >= 0 && ny >= 0 && (nx as usize) < WIDTH && (ny as usize) < height {
+                            let pixel = previous[ny as usize * WIDTH + nx as usize];
+                            for channel in 0..3 {
+                                total[channel] += pixel[channel];
+                            }
+                            count += 1.0;
+                        }
+                    }
+                }
+                pixels[y * WIDTH + x] = total.map(|value| value / count);
+            }
+        }
+    }
+    ColorImage::new(
+        [WIDTH, height],
+        pixels
+            .into_iter()
+            .map(|[r, g, b]| egui::Color32::from_rgb(r as u8, g as u8, b as u8))
+            .collect(),
+    )
 }
 
 enum State {
@@ -106,9 +174,18 @@ impl Covers {
             let state = match image {
                 Some(image) => {
                     let aspect = image.size[0] as f32 / image.size[1].max(1) as f32;
+                    let backdrop = ctx.load_texture(
+                        format!("cover-backdrop-{key}"),
+                        blurred(&image),
+                        TextureOptions::LINEAR,
+                    );
                     let texture =
                         ctx.load_texture(format!("cover-{key}"), image, TextureOptions::LINEAR);
-                    State::Ready(Cover { texture, aspect })
+                    State::Ready(Cover {
+                        texture,
+                        backdrop,
+                        aspect,
+                    })
                 }
                 None => State::Missing,
             };

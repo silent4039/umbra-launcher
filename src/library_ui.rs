@@ -97,12 +97,16 @@ impl Umbra {
             }
         }
         for (action, game) in actions {
-            match action {
-                Action::Open => self.open_game_profile(&game),
-                Action::Play => self.handle_game(GameAction::Play, &game),
-                Action::Favourite => self.handle_game(GameAction::Favorite, &game),
-                Action::Remove => self.handle_game(GameAction::Remove, &game),
-            }
+            self.apply_tile_action(action, &game);
+        }
+    }
+
+    pub(super) fn apply_tile_action(&mut self, action: Action, game: &Game) {
+        match action {
+            Action::Open => self.open_game_profile(game),
+            Action::Play => self.handle_game(GameAction::Play, game),
+            Action::Favourite => self.handle_game(GameAction::Favorite, game),
+            Action::Remove => self.handle_game(GameAction::Remove, game),
         }
     }
 
@@ -313,7 +317,13 @@ impl Umbra {
     }
 
     /// One cover tile. Hovering shows favourite, more and Play.
-    fn tile(&mut self, ui: &mut Ui, p: &Palette, game: &Game, width: f32) -> Option<Action> {
+    pub(super) fn tile(
+        &mut self,
+        ui: &mut Ui,
+        p: &Palette,
+        game: &Game,
+        width: f32,
+    ) -> Option<Action> {
         let height = (width * 1.5).round();
         let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
         response.widget_info(|| {
@@ -559,7 +569,7 @@ impl Umbra {
 }
 
 #[derive(Clone, Copy)]
-enum Action {
+pub(super) enum Action {
     Open,
     Play,
     Favourite,
