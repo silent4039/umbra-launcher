@@ -80,12 +80,11 @@ impl Tools {
             .previous_plan
             .take()
             .or_else(|| self.session.wait()?.ok().flatten());
-        if let Some(original) = original {
-            if !matches!(self.restore.wait(), Some(Ok(())))
-                && let Err(error) = boost::set_power_plan(&original)
-            {
-                eprintln!("Umbra could not restore the power plan: {error}");
-            }
+        if let Some(original) = original
+            && !matches!(self.restore.wait(), Some(Ok(())))
+            && let Err(error) = boost::set_power_plan(&original)
+        {
+            eprintln!("Umbra could not restore the power plan: {error}");
         }
     }
 }
