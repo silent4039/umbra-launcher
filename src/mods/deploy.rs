@@ -69,7 +69,8 @@ fn extract_zip(file: File, destination: &Path) -> io::Result<()> {
     let mut archive = zip::ZipArchive::new(BufReader::new(file)).map_err(io::Error::other)?;
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index).map_err(io::Error::other)?;
-        let Some(relative) = entry.enclosed_name() else {
+        let name = entry.name().map_err(io::Error::other)?;
+        let Some(relative) = safe_relative(&name) else {
             return Err(io::Error::other("The archive has an unsafe file path."));
         };
         let target = destination.join(relative);
@@ -120,12 +121,39 @@ pub fn safe_relative(name: &str) -> Option<PathBuf> {
     let mut out = PathBuf::new();
     for component in Path::new(&normalised).components() {
         match component {
-            Component::Normal(part) => out.push(part),
+            Component::Normal(part) if is_file_component(part.to_str()?) => out.push(part),
             Component::CurDir => {}
             _ => return None,
         }
     }
     (!out.as_os_str().is_empty()).then_some(out)
+}
+
+fn is_file_component(part: &str) -> bool {
+    if part.ends_with([' ', '.'])
+        || part
+            .chars()
+            .any(|c| c.is_control() || "<>:\"|?*".contains(c))
+    {
+        return false;
+    }
+    let base = part
+        .split('.')
+        .next()
+        .unwrap_or(part)
+        .trim_end()
+        .to_ascii_uppercase();
+    !matches!(
+        base.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) && !["COM", "LPT"].iter().any(|prefix| {
+        base.strip_prefix(prefix).is_some_and(|suffix| {
+            matches!(
+                suffix,
+                "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+            )
+        })
+    })
 }
 
 /// Every file under `root`, as paths relative to it, sorted.
@@ -310,6 +338,9 @@ mod tests {
         assert_eq!(safe_relative("./a.txt"), Some(PathBuf::from("a.txt")));
         assert_eq!(safe_relative("../evil.dll"), None);
         assert_eq!(safe_relative("/etc/passwd"), None);
+        assert_eq!(safe_relative("a/file.txt:stream"), None);
+        assert_eq!(safe_relative("a/NUL.txt"), None);
+        assert_eq!(safe_relative("a/filename. "), None);
         assert_eq!(safe_relative(""), None);
     }
 

@@ -49,21 +49,14 @@ pub fn run(program: &str, args: &[&str]) -> Outcome<String> {
 pub fn powershell(script: &str) -> Outcome<String> {
     run(
         "powershell.exe",
-        &[
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-Command",
-            script,
-        ],
+        &["-NoProfile", "-NonInteractive", "-Command", script],
     )
 }
 
 /// Runs a program with administrator rights. Windows shows its permission prompt first.
 pub fn run_elevated(program: &str, arguments: &str) -> Outcome<String> {
     let script = format!(
-        "$p = Start-Process -FilePath {} -ArgumentList {} -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode",
+        "$p = Start-Process -FilePath {} -ArgumentList {} -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ErrorAction Stop; exit $p.ExitCode",
         quote(program),
         quote(arguments)
     );
@@ -175,6 +168,9 @@ fn clean_directory(directory: &Path, cutoff: SystemTime) -> u64 {
         let Ok(metadata) = entry.metadata() else {
             continue;
         };
+        if crate::paths::is_redirect(&metadata) {
+            continue;
+        }
         let old = metadata.modified().is_ok_and(|time| time < cutoff);
         let path = entry.path();
         if metadata.is_dir() {

@@ -265,7 +265,9 @@ pub fn set_dns(preset: DnsPreset) -> Outcome<String> {
             preset.servers().join(",")
         )
     };
-    let script = format!("{ACTIVE_ADAPTER}; {change}; Clear-DnsClientCache");
+    let script = format!(
+        "$ErrorActionPreference = 'Stop'; {ACTIVE_ADAPTER}; {change}; Clear-DnsClientCache"
+    );
     boost::run_elevated(
         "powershell.exe",
         &format!("-NoProfile -WindowStyle Hidden -Command \"{script}\""),

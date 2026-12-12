@@ -1126,6 +1126,10 @@ impl Umbra {
 }
 
 impl eframe::App for Umbra {
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.tools.restore_on_exit();
+    }
+
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         self.children
             .retain_mut(|child| matches!(child.try_wait(), Ok(None)));
@@ -1298,9 +1302,19 @@ pub(crate) fn empty_state(
 
 fn nav_item(ui: &mut Ui, p: &Palette, page: Page, selected: bool, narrow: bool) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), Sense::click());
-    let hover = ui
-        .ctx()
-        .animate_bool_with_time(response.id, response.hovered(), 0.12);
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(
+            egui::WidgetType::SelectableLabel,
+            ui.is_enabled(),
+            selected,
+            page.title(),
+        )
+    });
+    let hover = ui.ctx().animate_bool_with_time(
+        response.id,
+        response.hovered() || response.has_focus(),
+        0.12,
+    );
     // The active page is tinted rather than filled, so the icons melt into the glass.
     let (fill, color) = if selected {
         (p.accent.gamma_multiply(0.16), p.accent)

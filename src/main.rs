@@ -10,6 +10,7 @@ mod library;
 mod mods;
 mod monitor;
 mod network;
+mod paths;
 mod tasks;
 mod theme;
 mod tools;

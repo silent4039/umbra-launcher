@@ -243,23 +243,32 @@ impl ModStore {
         let staging = self.staging(game_id, key);
         let backup = self.game_dir(game_id).join("backup");
         let files = files_under(&staging)?;
-        let result = if enabled {
-            self.deploy(game_id, key, &folder, &staging, &backup, &files)
+        let (result, new_state) = if enabled {
+            match self.deploy(game_id, key, &folder, &staging, &backup, &files) {
+                Ok(()) => (Ok(()), true),
+                Err(error) => match self.retract(game_id, key, &folder, &backup, &files) {
+                    Ok(()) => (Err(error), false),
+                    Err(rollback) => (
+                        Err(io::Error::other(format!(
+                            "{error} Some mod files could not be restored: {rollback}. Close the game and switch the mod off to retry."
+                        ))),
+                        true,
+                    ),
+                },
+            }
         } else {
-            self.retract(game_id, key, &folder, &backup, &files)
+            let result = self.retract(game_id, key, &folder, &backup, &files);
+            let still_enabled = result.is_err();
+            (result, still_enabled)
         };
         if let Some(item) = self
             .games
             .get_mut(game_id)
             .and_then(|game| game.mods.iter_mut().find(|item| item.key == key))
         {
-            item.enabled = enabled;
+            item.enabled = new_state;
         }
         let saved = self.save();
-        if result.is_err() && enabled {
-            // Leave nothing half-deployed: undo whatever made it into the game folder.
-            let _ = self.set_enabled(game_id, key, false);
-        }
         result.and(saved)
     }
 
@@ -274,7 +283,7 @@ impl ModStore {
     ) -> io::Result<()> {
         for relative in files {
             let owner = owner_key(relative);
-            let target = folder.join(relative);
+            let target = game_target(folder, relative)?;
             let owners = &mut self.games.entry(game_id.into()).or_default().owners;
             let stack = owners.entry(owner).or_default();
             if stack.is_empty() && target.exists() {
@@ -289,7 +298,7 @@ impl ModStore {
             if let Some(parent) = target.parent() {
                 fs::create_dir_all(parent)?;
             }
-            fs::copy(staging.join(relative), &target)?;
+            replace_file(&staging.join(relative), &target)?;
         }
         Ok(())
     }
@@ -305,42 +314,47 @@ impl ModStore {
         let mut first_error = None;
         for relative in files {
             let owner = owner_key(relative);
-            let target = folder.join(relative);
-            let owners = &mut self.games.entry(game_id.into()).or_default().owners;
-            let Some(stack) = owners.get_mut(&owner) else {
+            let Some(stack) = self.games[game_id].owners.get(&owner) else {
                 continue;
             };
             let was_top = stack.last().is_some_and(|top| top == key);
-            stack.retain(|other| other != key);
-            let next = stack.last().cloned();
-            if stack.is_empty() {
-                owners.remove(&owner);
-            }
-            if !was_top {
-                continue;
-            }
-            let step = match next {
-                Some(next) => {
-                    fs::copy(self.staging(game_id, &next).join(relative), &target).map(|_| ())
-                }
-                None => {
-                    let saved = backup.join(relative);
-                    let removed = match fs::remove_file(&target) {
-                        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-                        _ => Ok(()),
-                    };
-                    removed.and_then(|()| {
+            let next = stack.iter().rev().find(|previous| previous.as_str() != key);
+            let step = if was_top {
+                game_target(folder, relative).and_then(|target| match next {
+                    Some(next) => {
+                        replace_file(&self.staging(game_id, next).join(relative), &target)
+                    }
+                    None => {
+                        let saved = backup.join(relative);
                         if saved.exists() {
-                            move_file(&saved, &target)
+                            replace_file(&saved, &target)?;
+                            fs::remove_file(saved)
                         } else {
+                            match fs::remove_file(&target) {
+                                Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                                    return Err(error);
+                                }
+                                _ => {}
+                            }
                             prune_empty(folder, target.parent());
                             Ok(())
                         }
-                    })
-                }
+                    }
+                })
+            } else {
+                Ok(())
             };
             if let Err(error) = step {
                 first_error.get_or_insert(error);
+                continue;
+            }
+            // Keep ownership on failure, so a retry still knows what to restore.
+            let owners = &mut self.games.entry(game_id.into()).or_default().owners;
+            if let Some(stack) = owners.get_mut(&owner) {
+                stack.retain(|other| other != key);
+                if stack.is_empty() {
+                    owners.remove(&owner);
+                }
             }
         }
         first_error.map_or(Ok(()), Err)
@@ -385,7 +399,7 @@ impl ModStore {
 
 /// Keeps ids usable as folder names.
 fn sanitise(value: &str) -> String {
-    value
+    let value: String = value
         .chars()
         .map(|c| {
             if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' {
@@ -394,7 +408,39 @@ fn sanitise(value: &str) -> String {
                 '_'
             }
         })
-        .collect()
+        .collect();
+    // Windows trims trailing dots when resolving ordinary file paths.
+    let value = value.trim_end_matches('.');
+    if value.is_empty() {
+        "_".into()
+    } else {
+        value.into()
+    }
+}
+
+fn game_target(folder: &Path, relative: &Path) -> io::Result<PathBuf> {
+    let mut path = folder.to_owned();
+    for part in relative.components() {
+        path.push(part);
+        match fs::symlink_metadata(&path) {
+            Ok(metadata) if crate::paths::is_redirect(&metadata) => {
+                return Err(io::Error::other(
+                    "Mod files cannot replace or traverse links in the game folder.",
+                ));
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(path)
+}
+
+fn replace_file(from: &Path, to: &Path) -> io::Result<()> {
+    let mut temp = tempfile::NamedTempFile::new_in(to.parent().expect("game file has a parent"))?;
+    io::copy(&mut fs::File::open(from)?, &mut temp)?;
+    temp.persist(to)?;
+    Ok(())
 }
 
 fn move_file(from: &Path, to: &Path) -> io::Result<()> {
@@ -505,6 +551,23 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn failed_restore_can_be_retried() {
+        let mut f = fixture();
+        let staged = stage(&f.scratch, "a", &[("Data/original.txt", "mod a")]);
+        f.store.install("game-1", record("1"), &staged).unwrap();
+        let target = f.game.join("Data/original.txt");
+        fs::remove_file(&target).unwrap();
+        fs::create_dir(&target).unwrap();
+
+        assert!(f.store.remove("game-1", "nexus-1").is_err());
+        assert!(f.store.mods("game-1")[0].enabled);
+        fs::remove_dir(&target).unwrap();
+        f.store.remove("game-1", "nexus-1").unwrap();
+        assert_eq!(read(&target), "original");
+        assert!(f.store.mods("game-1").is_empty());
     }
 
     #[test]

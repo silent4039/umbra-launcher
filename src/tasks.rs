@@ -59,6 +59,13 @@ impl<T: Send + 'static> Pending<T> {
         self.value.take()
     }
 
+    pub fn wait(&mut self) -> Option<T> {
+        self.receiver
+            .take()
+            .and_then(|receiver| receiver.recv().ok())
+            .or_else(|| self.take())
+    }
+
     pub fn started(&self) -> bool {
         self.receiver.is_some() || self.value.is_some()
     }

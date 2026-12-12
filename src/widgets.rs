@@ -302,6 +302,7 @@ pub fn pill(
         Sense::click(),
     );
     let enabled = ui.is_enabled();
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label));
     let hover = ui.ctx().animate_bool_with_time(
         response.id,
         enabled && (response.hovered() || response.has_focus()),
@@ -430,6 +431,14 @@ pub fn chip(
     let gap = if icon.is_some() { 7.0 } else { 0.0 };
     let content = icon_size + gap + galley.size().x;
     let (rect, response) = ui.allocate_exact_size(vec2(content + 30.0, 34.0), Sense::click());
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(
+            egui::WidgetType::SelectableLabel,
+            ui.is_enabled(),
+            selected,
+            label,
+        )
+    });
     let hover = ui
         .ctx()
         .animate_bool_with_time(response.id, response.hovered(), 0.12);
@@ -573,6 +582,9 @@ pub fn text_link(ui: &mut Ui, palette: &Palette, label: &str) -> Response {
             .layout_no_wrap(label.to_owned(), semibold(13.0), Color32::PLACEHOLDER);
     let (rect, response) =
         ui.allocate_exact_size(vec2(galley.size().x + 20.0, 24.0), Sense::click());
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label)
+    });
     let color = if response.hovered() {
         palette.accent
     } else {

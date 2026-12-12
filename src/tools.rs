@@ -47,7 +47,11 @@ pub struct Tools {
 impl Tools {
     /// Switches to the fastest power plan and raises the game's priority.
     pub fn start_game_boost(&mut self, pid: u32) {
-        if self.session.busy() {
+        if self.session.busy()
+            || self.boosted
+            || self.restore.busy()
+            || self.previous_plan.is_some()
+        {
             return;
         }
         self.session.start(move || {
@@ -55,19 +59,34 @@ impl Tools {
             let previous = plans
                 .iter()
                 .find(|plan| plan.active)
-                .map(|plan| plan.guid.clone());
+                .map(|plan| plan.guid.clone())
+                .ok_or("Could not identify the active power plan.")?;
             let target = plans
                 .iter()
                 .find(|plan| plan.name.to_lowercase().contains("ultimate"))
                 .map_or_else(|| HIGH_PERFORMANCE.to_owned(), |plan| plan.guid.clone());
-            if previous.as_deref() != Some(target.as_str()) {
+            if previous != target {
                 boost::set_power_plan(&target)?;
             }
             // Give the game a moment to start before raising its priority.
             std::thread::sleep(Duration::from_secs(2));
             let _ = boost::raise_priority(pid);
-            Ok(previous.filter(|guid| *guid != target))
+            Ok((previous != target).then_some(previous))
         });
+    }
+
+    pub fn restore_on_exit(&mut self) {
+        let original = self
+            .previous_plan
+            .take()
+            .or_else(|| self.session.wait()?.ok().flatten());
+        if let Some(original) = original {
+            if !matches!(self.restore.wait(), Some(Ok(())))
+                && let Err(error) = boost::set_power_plan(&original)
+            {
+                eprintln!("Umbra could not restore the power plan: {error}");
+            }
+        }
     }
 }
 
@@ -108,21 +127,29 @@ impl Umbra {
                     tools.previous_plan = previous;
                     tools.boosted = true;
                     tools.plans = Pending::default();
-                    messages.push("Game Boost is on: fastest power plan and high priority.".into());
+                    messages.push("Game Boost is active.".into());
                 }
                 Err(error) => messages.push(format!("Game Boost could not start. {error}")),
             }
         }
         if tools.boosted && self.children.is_empty() {
             tools.boosted = false;
-            if let Some(previous) = tools.previous_plan.take() {
+            if let Some(previous) = tools.previous_plan.clone() {
                 tools
                     .restore
                     .start(move || boost::set_power_plan(&previous));
             }
-            messages.push("Game closed. Your power plan is back to normal.".into());
         }
-        if finished(&mut tools.restore).is_some() {
+        if let Some(result) = finished(&mut tools.restore) {
+            match result {
+                Ok(()) => {
+                    tools.previous_plan = None;
+                    messages.push("Your previous power plan was restored.".into());
+                }
+                Err(error) => messages.push(format!(
+                    "Could not restore your previous power plan. {error}"
+                )),
+            }
             tools.plans = Pending::default();
         }
         for pending in [
