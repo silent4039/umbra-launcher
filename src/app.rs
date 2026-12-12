@@ -101,6 +101,7 @@ pub struct Umbra {
     pub(crate) favorites_only: bool,
     pub(crate) sort_by_title: bool,
     selected_game: Option<String>,
+    background_seconds: f32,
     pub(crate) adding: Option<AddGame>,
     pub(crate) removing: Option<Game>,
     pub(crate) status: Option<(String, Instant)>,
@@ -149,6 +150,7 @@ impl Umbra {
             favorites_only: false,
             sort_by_title: false,
             selected_game: None,
+            background_seconds: 0.0,
             adding: None,
             removing: None,
             children: Vec::new(),
@@ -168,25 +170,23 @@ impl Umbra {
 
     /* ---------- Shell ---------- */
 
-    /// Seconds for the background animation, or a fixed moment when motion is off.
-    /// While it moves, this asks for about 30 frames a second, and stops asking
-    /// when the window is hidden or out of focus so Umbra stays light in the
-    /// background while you play.
-    fn motion_time(&self, ctx: &egui::Context) -> f32 {
+    /// Advance the waves once per frame while the window is active.
+    fn tick_background(&mut self, ctx: &egui::Context) {
         if !self.preferences.background_motion {
-            return 0.0;
+            self.background_seconds = 0.0;
+            return;
         }
-        let (time, focused, minimized) = ctx.input(|input| {
+        let (dt, focused, minimized) = ctx.input(|input| {
             (
-                input.time,
-                input.viewport().focused.unwrap_or(true),
+                input.stable_dt,
+                input.viewport().focused.unwrap_or(input.focused),
                 input.viewport().minimized.unwrap_or(false),
             )
         });
         if focused && !minimized {
+            self.background_seconds += dt.min(0.05);
             ctx.request_repaint_after(Duration::from_millis(33));
         }
-        time as f32
     }
 
     fn sidebar(&mut self, ctx: &egui::Context, p: &Palette) {
@@ -394,8 +394,13 @@ impl Umbra {
         let (rect, _) = ui.allocate_exact_size(vec2(width, hero_height), Sense::hover());
         let painter = ui.painter();
         if self.preferences.background_effects {
-            let time = self.motion_time(ui.ctx());
-            artwork::paint_drifting(painter, &self.artwork.hero, rect, 26, time);
+            artwork::paint_drifting(
+                painter,
+                &self.artwork.hero,
+                rect,
+                26,
+                self.background_seconds,
+            );
         } else {
             painter.rect_filled(rect, 26, p.glass);
         }
@@ -902,7 +907,15 @@ impl Umbra {
                     "Moving background",
                     "Let the waves drift slowly. Turn off to keep them still.",
                     |ui| {
-                        widgets::switch(ui, p, &mut next.background_motion);
+                        let response = widgets::switch(ui, p, &mut next.background_motion);
+                        response.widget_info(|| {
+                            egui::WidgetInfo::selected(
+                                egui::WidgetType::Checkbox,
+                                ui.is_enabled(),
+                                next.background_motion,
+                                "Moving background",
+                            )
+                        });
                     },
                 );
             }
@@ -936,6 +949,7 @@ impl Umbra {
                         next.theme = defaults.theme;
                         next.glass = defaults.glass;
                         next.background_effects = defaults.background_effects;
+                        next.background_motion = defaults.background_motion;
                     }
                 },
             );
@@ -945,6 +959,7 @@ impl Umbra {
             theme: next.theme,
             glass: next.glass,
             background_effects: next.background_effects,
+            background_motion: next.background_motion,
             ..self.preferences.clone()
         };
         if next != self.preferences {
@@ -1331,8 +1346,13 @@ impl eframe::App for Umbra {
         let background = ctx.layer_painter(egui::LayerId::background());
         background.rect_filled(screen, 0, BASE);
         if self.preferences.background_effects {
-            let time = self.motion_time(ctx);
-            artwork::paint_flowing(&background, &self.artwork.ambient, screen, time);
+            self.tick_background(ctx);
+            artwork::paint_flowing(
+                &background,
+                &self.artwork.ambient,
+                screen,
+                self.background_seconds,
+            );
         }
         self.sidebar(ctx, &p);
         self.topbar(ctx, &p);
