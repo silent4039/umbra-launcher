@@ -2,30 +2,42 @@
 
 const icons = {
   home: '<path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 21v-7h6v7"/>',
-  library: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
-  download: '<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>',
-  zap: '<path d="m13 2-9 12h7l-1 8 10-12h-7l1-8z"/>',
-  memory: '<rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3m-6 14v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/>',
+  library: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
   monitor: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4m-6-10h3l2-3 3 5 2-2h2"/>',
-  profile: '<rect x="4" y="3" width="16" height="18" rx="2"/><circle cx="12" cy="9" r="2.3"/><path d="M8 17v-1a4 4 0 0 1 8 0v1"/>',
-  settings: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   search: '<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>', plus: '<path d="M12 5v14M5 12h14"/>',
-  arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>', close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  arrow: '<path d="M5 12h14m-6-6 6 6-6 6"/>', close: '<path d="m6 6 12 12M18 6 6 18"/>',
   folder: '<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
-  controller: '<path d="M6.5 8h11a4 4 0 0 1 3.9 3.2l.8 4a2.6 2.6 0 0 1-4.4 2.4L15.5 15h-7l-2.3 2.6a2.6 2.6 0 0 1-4.4-2.4l.8-4A4 4 0 0 1 6.5 8zM6 12h4m-2-2v4m7-2h.01m3 1h.01"/>',
-  play: '<path d="m8 5 12 7-12 7z"/>',
+  play: '<path d="M8 5.5v13a1 1 0 0 0 1.5.9l10.4-6.5a1 1 0 0 0 0-1.8L9.5 4.6A1 1 0 0 0 8 5.5z"/>',
   star: '<path d="m12 3 2.8 5.5 6.2.9-4.5 4.3 1.1 6.2L12 17l-5.6 2.9 1.1-6.2L3 9.4l6.2-.9z"/>',
-  trash: '<path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/>'
+  trash: '<path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7"/>',
+  check: '<path d="m5 12 5 5 9-10"/>'
 };
 
-const pages = {
-  home: ['Home', 'home'], library: ['My Library', 'library'], downloads: ['Downloads', 'download'],
-  performance: ['Performance', 'zap'], ram: ['RAM Manager', 'memory'], monitor: ['System Monitor', 'monitor'],
-  profiles: ['Game Profiles', 'profile'], settings: ['Settings', 'settings']
-};
+const pages = { home: ['Home', 'home'], library: ['Library', 'library'], system: ['System', 'monitor'], settings: ['Settings', 'settings'] };
+const legacyPages = { monitor: 'system', ram: 'system', performance: 'system', downloads: 'home', profiles: 'library' };
 const platforms = ['PC', 'Steam', 'Epic Games', 'Xbox', 'GOG', 'Ubisoft Connect', 'EA', 'Other'];
 const coverStyles = new Set(['lunar', 'echoes', 'fracture', 'solstice']);
+
+// Colour theme presets. `accent` drives buttons, highlights and focus rings; `ink` is the text colour on top of it.
+const themes = {
+  mono: { name: 'Mono', accent: '#f2f2f2', ink: '#0d0d0d' },
+  ice: { name: 'Ice', accent: '#8ccfff', ink: '#06121c' },
+  violet: { name: 'Violet', accent: '#b49bff', ink: '#120a24' },
+  rose: { name: 'Rose', accent: '#ff8fbf', ink: '#24081a' },
+  ember: { name: 'Ember', accent: '#ff9a5c', ink: '#1f0d02' },
+  gold: { name: 'Gold', accent: '#f4cf62', ink: '#1d1602' },
+  mint: { name: 'Mint', accent: '#6ee7b7', ink: '#04190f' },
+  crimson: { name: 'Crimson', accent: '#ff5f6d', ink: '#1f0306' }
+};
+const glassLevels = {
+  frosted: { name: 'Frosted', alpha: 0.72, blur: 28 },
+  balanced: { name: 'Balanced', alpha: 0.5, blur: 22 },
+  clear: { name: 'Clear', alpha: 0.28, blur: 16 }
+};
+
 const $ = selector => document.querySelector(selector);
+const root = document.documentElement;
 const main = $('#main');
 const search = $('#global-search');
 const gameDialog = $('#game-dialog');
@@ -43,7 +55,7 @@ let toastTimer;
 let activeView;
 
 function icon(name) {
-  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
 }
 
 function escapeHtml(value) {
@@ -64,112 +76,225 @@ function notify(message) {
   toastTimer = setTimeout(() => { $('#toast').textContent = ''; }, 3900);
 }
 
-function addButton(css = 'primary') {
-  return `<button class="button ${css}" data-action="add">${icon('plus')} Add game</button>`;
+function timeAgo(timestamp) {
+  if (!timestamp) return '';
+  const minutes = Math.round((Date.now() - timestamp) / 60000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.round(hours / 24);
+  return days < 30 ? `${days}d ago` : new Date(timestamp).toLocaleDateString();
 }
+
+/* ---------- Appearance ---------- */
+
+const appearance = { theme: 'mono', glass: 'balanced', effects: true, ...readLocal('umbra-appearance', {}) };
+if (typeof readLocal('umbra-effects', null) === 'boolean') appearance.effects = readLocal('umbra-effects', true);
+
+function applyAppearance() {
+  const theme = themes[appearance.theme] || themes.mono;
+  const glass = glassLevels[appearance.glass] || glassLevels.balanced;
+  root.style.setProperty('--accent', theme.accent);
+  root.style.setProperty('--accent-ink', theme.ink);
+  root.style.setProperty('--glass-alpha', glass.alpha);
+  root.style.setProperty('--blur', `${glass.blur}px`);
+  root.dataset.effects = appearance.effects ? 'on' : 'off';
+}
+
+function saveAppearance(change) {
+  Object.assign(appearance, change);
+  applyAppearance();
+  try { writeLocal('umbra-appearance', appearance); }
+  catch { notify('Could not save the appearance setting.'); }
+}
+
+/* ---------- Building blocks ---------- */
 
 function heading(title, description, action = '') {
-  return `<header class="page-head"><div><h1>${title}</h1><p class="muted">${description}</p></div>${action}</header>`;
+  return `<header class="page-head"><div><h1>${title}</h1>${description ? `<p class="muted">${description}</p>` : ''}</div>${action}</header>`;
 }
 
-function empty(symbol, title, message, action = '') {
-  return `<div class="empty"><div class="empty-icon">${icon(symbol)}</div><div><h3>${title}</h3><p>${message}</p></div>${action}</div>`;
+function empty(title, message, action = '') {
+  return `<div class="empty glass"><div><h3>${title}</h3><p class="muted">${message}</p></div>${action}</div>`;
+}
+
+function addButton(label = 'Add game', css = 'primary') {
+  return `<button class="button ${css}" data-action="add">${icon('plus')} ${label}</button>`;
+}
+
+function playButton(game, css = 'primary', label = 'Play') {
+  const disabled = desktop ? '' : 'disabled title="Launching games works in the Windows app"';
+  return `<button class="button ${css}" data-id="${escapeHtml(game.id)}" data-action="launch" ${disabled}>${icon('play')} ${label}</button>`;
 }
 
 function gameCard(game, removable = false) {
   const id = escapeHtml(game.id);
   const title = escapeHtml(game.title);
   const art = coverStyles.has(game.art) ? game.art : 'lunar';
-  const launchLabel = desktop ? 'Play' : 'Desktop only';
-  const remove = removable ? `<button class="icon-button" data-id="${id}" data-action="remove" aria-label="Remove ${title}" title="Remove">${icon('trash')}</button>` : '';
-  return `<article class="card"><div class="card-cover ${art}">${icon('controller')}</div><div class="card-body"><h3>${title}</h3><p class="muted">${escapeHtml(game.platform)}</p><div class="card-actions"><button class="button secondary" data-id="${id}" data-action="launch" ${desktop ? '' : 'disabled'}>${icon('play')} ${launchLabel}</button><button class="icon-button" data-id="${id}" data-action="favorite" aria-label="Favorite ${title}" aria-pressed="${game.favorite}" title="Favorite">${icon('star')}</button>${remove}</div></div></article>`;
+  const meta = game.lastPlayed ? `Played ${timeAgo(game.lastPlayed)}` : 'Not played yet';
+  const remove = removable ? `<button class="icon-button" data-id="${id}" data-action="remove" aria-label="Remove ${title}" title="Remove from library">${icon('trash')}</button>` : '';
+  return `<article class="card glass">
+    <div class="card-cover ${art}"><span class="monogram" aria-hidden="true">${escapeHtml(game.title.trim().charAt(0).toUpperCase())}</span><span class="tag">${escapeHtml(game.platform)}</span>
+      <button class="icon-button fav" data-id="${id}" data-action="favorite" aria-label="Favourite ${title}" aria-pressed="${game.favorite}" title="${game.favorite ? 'Remove from favourites' : 'Add to favourites'}">${icon('star')}</button></div>
+    <div class="card-body"><h3>${title}</h3><p class="muted small">${meta}</p>
+      <div class="card-actions">${playButton(game, 'soft')}${remove}</div></div>
+  </article>`;
 }
 
 function libraryContent(items, filtered, removable) {
-  if (loading) return empty('library', 'Loading library', 'Reading your saved games…');
-  if (libraryError) return empty('library', 'Library unavailable', escapeHtml(libraryError));
+  if (loading) return empty('Loading your library', 'Reading your saved games…');
+  if (libraryError) return empty('Library unavailable', escapeHtml(libraryError));
   if (items.length) return `<div class="game-grid">${items.map(game => gameCard(game, removable)).join('')}</div>`;
-  if (filtered) return empty('search', 'No matching games', 'Try a different search or clear your filters.');
-  return empty('controller', 'Your library is empty', 'Add a game to start building your collection.', addButton('secondary'));
+  if (filtered) return empty('No matching games', 'Try a different search or clear your filters.', '<button class="button ghost" data-action="clear-filters">Clear filters</button>');
+  return empty('Your library is empty', 'Add a game and it will show up here, ready to launch.', addButton('Add your first game'));
 }
 
+const byRecent = (a, b) => (b.lastPlayed || b.addedAt) - (a.lastPlayed || a.addedAt);
+
+/* ---------- Pages ---------- */
+
 function homePage() {
-  const recent = [...games].sort((a, b) => (b.lastPlayed || b.addedAt) - (a.lastPlayed || a.addedAt)).slice(0, 3);
-  const latest = recent.find(game => game.lastPlayed);
-  const primary = latest && desktop ? `<button class="button primary" data-action="launch" data-id="${escapeHtml(latest.id)}">${icon('play')} Play ${escapeHtml(latest.title)} again</button>` : addButton();
-  return `<section class="hero" aria-labelledby="hero-title">
-    <div class="hero-art" aria-hidden="true"><i class="hero-arc one"></i><i class="hero-arc two"></i><i class="hero-arc three"></i></div>
-    <div class="hero-content"><p class="eyebrow"><span class="status-dot"></span> WELCOME TO UMBRA</p><h1 id="hero-title">Your games.<br><span>Your space.</span></h1><p class="hero-copy">Bring your PC games together in one library. Pick up wherever you left off.</p><div class="hero-actions">${primary}<a class="button secondary" href="#library">${icon('library')} Open library</a></div></div>
-  </section>
-  <div class="home-grid"><section><div class="section-head"><h2>${recent.length ? 'Recent games' : 'My library'}</h2><a class="text-link" href="#library">View library ${icon('arrow')}</a></div>${libraryContent(recent, false, false)}</section>
-  <section><div class="section-head"><h2>Quick access</h2></div><div class="panel"><a class="quick-link" href="#monitor">${icon('monitor')} System monitor <span class="arrow">${icon('arrow')}</span></a><a class="quick-link" href="#settings">${icon('settings')} Appearance settings <span class="arrow">${icon('arrow')}</span></a></div></section></div>`;
+  const recent = [...games].sort(byRecent);
+  const featured = recent[0];
+  let hero;
+  if (loading || !featured) {
+    hero = `<div class="hero-content"><p class="eyebrow">Welcome to Umbra</p><h1 id="hero-title">Your games.<br><span>Your space.</span></h1>
+      <p class="hero-copy">All your PC games in one quiet place. Add one to get started.</p>
+      <div class="hero-actions">${addButton('Add your first game')}</div>
+      <ol class="steps"><li><b>1</b>Add a game</li><li><b>2</b>Pick its .exe</li><li><b>3</b>Hit play</li></ol></div>`;
+  } else {
+    const art = coverStyles.has(featured.art) ? featured.art : 'lunar';
+    hero = `<div class="hero-content"><p class="eyebrow">${featured.lastPlayed ? 'Continue playing' : 'Ready to play'}</p><h1 id="hero-title" class="hero-game">${escapeHtml(featured.title)}</h1>
+      <p class="hero-copy">${escapeHtml(featured.platform)} · ${featured.lastPlayed ? `Last played ${timeAgo(featured.lastPlayed)}` : 'Added to your library'}</p>
+      <div class="hero-actions">${playButton(featured, 'primary large')}<a class="button ghost large" href="#library">Open library</a></div></div>
+      <div class="hero-cover card-cover ${art}" aria-hidden="true"><span class="monogram">${escapeHtml(featured.title.trim().charAt(0).toUpperCase())}</span></div>`;
+  }
+  const favourites = games.filter(game => game.favorite).slice(0, 5);
+  const favouriteList = favourites.length
+    ? `<ul class="quick-list">${favourites.map(game => `<li><span>${escapeHtml(game.title)}</span>${desktop ? `<button class="icon-button small" data-id="${escapeHtml(game.id)}" data-action="launch" aria-label="Play ${escapeHtml(game.title)}" title="Play">${icon('play')}</button>` : ''}</li>`).join('')}</ul>`
+    : '<p class="muted small">Star a game to pin it here.</p>';
+  const system = desktop
+    ? '<div id="system-glance" class="glance" aria-busy="true"><p class="muted small">Reading system stats…</p></div>'
+    : '<p class="muted small">Live CPU and memory stats show up in the Windows app.</p>';
+  const hasGames = games.length > 0 || loading;
+  const shown = recent.length > 1 ? recent.slice(1, 7) : recent;
+  const recentSection = hasGames ? `<section><div class="section-head"><h2>${recent.some(game => game.lastPlayed) ? 'Recently played' : 'Your games'}</h2>${games.length ? `<a class="text-link" href="#library">See all ${games.length} ${icon('arrow')}</a>` : ''}</div>${libraryContent(shown, false, false)}</section>` : '';
+  return `<section class="hero glass" aria-labelledby="hero-title"><div class="hero-art" aria-hidden="true"><i class="hero-arc one"></i><i class="hero-arc two"></i><i class="hero-arc three"></i></div>${hero}</section>
+  <div class="home-grid${hasGames ? '' : ' no-games'}">
+    ${recentSection}
+    <aside class="home-side">
+      <section class="panel glass"><div class="section-head"><h2>Favourites</h2></div>${favouriteList}</section>
+      <section class="panel glass"><div class="section-head"><h2>System</h2>${desktop ? `<a class="text-link" href="#system">Details ${icon('arrow')}</a>` : ''}</div>${system}</section>
+    </aside>
+  </div>`;
+}
+
+function filteredGames() {
+  const query = search.value.trim().toLowerCase();
+  const items = games.filter(game => (!query || `${game.title} ${game.platform}`.toLowerCase().includes(query)) && (!platform || game.platform === platform) && (!favoritesOnly || game.favorite));
+  items.sort(sort === 'title' ? (a, b) => a.title.localeCompare(b.title) : byRecent);
+  return { items, filtered: Boolean(query || platform || favoritesOnly) };
+}
+
+function chip(label, action, value, pressed) {
+  return `<button class="chip" data-action="${action}" data-value="${escapeHtml(value)}" aria-pressed="${pressed}">${label}</button>`;
+}
+
+function libraryFilters() {
+  const owned = platforms.filter(name => games.some(game => game.platform === name));
+  return `${chip('All', 'platform', '', !platform && !favoritesOnly)}${chip(`${icon('star')} Favourites`, 'favorites', '', favoritesOnly)}${owned.length > 1 ? owned.map(name => chip(escapeHtml(name), 'platform', name, platform === name)).join('') : ''}`;
 }
 
 function updateLibraryResults() {
-  const query = search.value.trim().toLowerCase();
-  const filtered = games.filter(game => (!query || `${game.title} ${game.platform}`.toLowerCase().includes(query)) && (!platform || game.platform === platform) && (!favoritesOnly || game.favorite));
-  filtered.sort(sort === 'title' ? (a, b) => a.title.localeCompare(b.title) : (a, b) => (b.lastPlayed || b.addedAt) - (a.lastPlayed || a.addedAt));
-  $('#library-results').innerHTML = libraryContent(filtered, Boolean(query || platform || favoritesOnly), true);
+  const { items, filtered } = filteredGames();
+  $('#library-results').innerHTML = libraryContent(items, filtered, true);
+  $('#library-count').textContent = loading ? '' : `${items.length} of ${games.length} game${games.length === 1 ? '' : 's'}`;
+  $('#library-filters').innerHTML = libraryFilters();
 }
 
 function libraryPage() {
-  return `${heading('My Library', 'Find and organize the games you’ve added.', addButton())}<div class="filters">
-    <select id="platform-filter" aria-label="Filter by platform"><option value="">All platforms</option>${platforms.map(name => `<option${name === platform ? ' selected' : ''}>${name}</option>`).join('')}</select>
-    <select id="library-sort" aria-label="Sort games"><option value="recent" ${sort === 'recent' ? 'selected' : ''}>Most recent</option><option value="title" ${sort === 'title' ? 'selected' : ''}>Title A–Z</option></select>
-    <button class="button ${favoritesOnly ? 'primary' : 'secondary'}" data-action="favorites" aria-pressed="${favoritesOnly}">${icon('star')} Favorites</button></div><div id="library-results"></div>`;
+  const sortControl = `<div class="segmented" role="group" aria-label="Sort games"><button data-action="sort" data-value="recent" aria-pressed="${sort === 'recent'}">Recent</button><button data-action="sort" data-value="title" aria-pressed="${sort === 'title'}">A–Z</button></div>`;
+  return `${heading('Library', '<span id="library-count"></span>')}<div class="toolbar"><div class="chips" id="library-filters"></div>${sortControl}</div><div id="library-results"></div>`;
 }
 
-function systemPage(view) {
-  const ramOnly = view === 'ram';
-  return `${heading(pages[view][0], ramOnly ? 'See how much physical memory is in use and available.' : 'View live CPU usage, memory, and system uptime.')}${desktop ? '<div id="system-data" class="stats-grid" aria-busy="true">Reading system stats…</div>' : empty('monitor', 'Desktop app required', 'Open Umbra for Windows to read live hardware data.')}`;
+function systemPage() {
+  return `${heading('System', 'Live CPU and memory usage, refreshed every couple of seconds.')}${desktop ? '<div id="system-data" class="stats-grid" aria-busy="true"><p class="muted">Reading system stats…</p></div>' : empty('Windows app required', 'Open Umbra for Windows to read live hardware data.')}`;
 }
+
+function segmented(label, action, options, current) {
+  return `<div class="segmented" role="group" aria-label="${label}">${Object.entries(options).map(([key, option]) => `<button data-action="${action}" data-value="${key}" aria-pressed="${key === current}">${option.name}</button>`).join('')}</div>`;
+}
+
+function settingsPage() {
+  const swatches = Object.entries(themes).map(([key, theme]) => `<button class="theme-tile" data-action="theme" data-value="${key}" data-swatch="${key}" aria-pressed="${appearance.theme === key}"><span class="theme-preview"><i></i><i></i><i></i></span><span class="theme-name">${theme.name}</span><span class="theme-check">${icon('check')}</span></button>`).join('');
+  return `${heading('Settings', 'Make Umbra look the way you like. Changes save automatically.')}
+  <section class="panel glass settings-section"><div class="settings-intro"><h2>Colour theme</h2><p class="muted">Sets the colour of buttons, highlights and the active page.</p></div><div class="theme-grid">${swatches}</div></section>
+  <section class="panel glass settings-section"><h2>Appearance</h2>
+    <div class="settings-row"><div><h3>Panel transparency</h3><p class="muted">How much of the background shows through panels.</p></div>${segmented('Panel transparency', 'glass', glassLevels, appearance.glass)}</div>
+    <div class="settings-row"><div><h3>Background effects</h3><p class="muted">The soft flowing waves behind everything.</p></div><button class="switch" role="switch" data-action="effects" aria-checked="${appearance.effects}" aria-label="Background effects"><span></span></button></div>
+  </section>
+  <section class="panel glass settings-section"><h2>About</h2>
+    <div class="settings-row"><div><h3>Umbra 0.1.0</h3><p class="muted">${desktop ? 'Your library is stored in Umbra’s app data on this PC.' : 'Browser preview. Your library is kept in this browser.'}</p></div><button class="button ghost" data-action="reset-appearance">Reset appearance</button></div>
+  </section>`;
+}
+
+/* ---------- Live stats ---------- */
 
 const gib = bytes => (bytes / 1024 ** 3).toFixed(1) + ' GB';
+const meter = (label, percent) => `<div class="meter" role="meter" aria-label="${label}" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100"><span data-meter="${percent}"></span></div>`;
+
+function fillMeters(container) {
+  container.querySelectorAll('[data-meter]').forEach(bar => { bar.style.width = `${bar.dataset.meter}%`; });
+}
 
 async function refreshStats(view) {
+  const target = view === 'home' ? $('#system-glance') : $('#system-data');
+  if (!target) return;
   try {
     const stat = await desktop.stats();
     if (activeView !== view) return;
     const used = stat.totalMemory - stat.freeMemory;
     const memoryPercent = Math.round(100 * used / stat.totalMemory);
-    const cpu = `<article class="panel"><h2>CPU usage</h2><strong class="stat-value">${stat.cpu}%</strong><p class="muted">${escapeHtml(stat.cpuName)}</p></article>`;
-    const memory = `<article class="panel"><h2>Memory in use</h2><strong class="stat-value">${gib(used)}</strong><p class="muted">of ${gib(stat.totalMemory)} total</p><progress aria-label="Memory usage" value="${memoryPercent}" max="100"></progress></article>`;
-    const available = `<article class="panel"><h2>Available memory</h2><strong class="stat-value">${gib(stat.freeMemory)}</strong></article>`;
-    const uptime = `<article class="panel"><h2>Uptime</h2><strong class="stat-value">${Math.floor(stat.uptime / 3600)}h ${Math.floor(stat.uptime / 60) % 60}m</strong></article>`;
-    $('#system-data').innerHTML = view === 'ram' ? memory + available : cpu + memory + uptime;
-    $('#system-data').setAttribute('aria-busy', 'false');
+    if (view === 'home') {
+      target.innerHTML = `<div class="glance-row"><span>CPU</span><b>${stat.cpu}%</b></div>${meter('CPU usage', stat.cpu)}<div class="glance-row"><span>Memory</span><b>${gib(used)} / ${gib(stat.totalMemory)}</b></div>${meter('Memory usage', memoryPercent)}`;
+    } else {
+      target.innerHTML = `<article class="panel glass stat"><h2>CPU</h2><strong class="stat-value">${stat.cpu}%</strong>${meter('CPU usage', stat.cpu)}<p class="muted small">${escapeHtml(stat.cpuName)}</p></article>
+        <article class="panel glass stat"><h2>Memory in use</h2><strong class="stat-value">${gib(used)}</strong>${meter('Memory usage', memoryPercent)}<p class="muted small">${memoryPercent}% of ${gib(stat.totalMemory)}</p></article>
+        <article class="panel glass stat"><h2>Available memory</h2><strong class="stat-value">${gib(stat.freeMemory)}</strong><p class="muted small">Free for games and apps</p></article>
+        <article class="panel glass stat"><h2>Uptime</h2><strong class="stat-value">${Math.floor(stat.uptime / 3600)}h ${Math.floor(stat.uptime / 60) % 60}m</strong><p class="muted small">Since your PC last started</p></article>`;
+    }
+    fillMeters(target);
+    target.setAttribute('aria-busy', 'false');
   } catch (error) {
     if (activeView !== view) return;
-    $('#system-data').textContent = `Could not read system stats. ${error.message}`;
-    $('#system-data').setAttribute('aria-busy', 'false');
+    target.textContent = `Could not read system stats. ${error.message}`;
+    target.setAttribute('aria-busy', 'false');
   }
 }
+
+/* ---------- Rendering ---------- */
 
 function render() {
   clearInterval(statsTimer);
   const requested = location.hash.slice(1);
+  if (Object.hasOwn(legacyPages, requested)) { location.replace(`#${legacyPages[requested]}`); return; }
   const view = Object.hasOwn(pages, requested) ? requested : 'home';
   activeView = view;
-  $('#breadcrumb').textContent = view === 'home' ? 'Overview' : pages[view][0];
-  document.title = view === 'home' ? 'Umbra — Your games. Your space.' : `${pages[view][0]} — Umbra`;
+  document.title = view === 'home' ? 'Umbra' : `${pages[view][0]} · Umbra`;
   document.querySelectorAll('.nav-link').forEach(link => link.hash === `#${view}` ? link.setAttribute('aria-current', 'page') : link.removeAttribute('aria-current'));
 
   if (view === 'home') main.innerHTML = homePage();
-  if (view === 'library') {
-    main.innerHTML = libraryPage();
-    updateLibraryResults();
+  if (view === 'library') { main.innerHTML = libraryPage(); updateLibraryResults(); }
+  if (view === 'system') main.innerHTML = systemPage();
+  if (view === 'settings') {
+    main.innerHTML = settingsPage();
+    main.querySelectorAll('[data-swatch]').forEach(tile => tile.style.setProperty('--swatch', themes[tile.dataset.swatch].accent));
   }
-  if (view === 'monitor' || view === 'ram') {
-    main.innerHTML = systemPage(view);
-    if (desktop) {
-      void refreshStats(view);
-      statsTimer = setInterval(() => refreshStats(view), 1500);
-    }
+  if (desktop && (view === 'home' || view === 'system')) {
+    void refreshStats(view);
+    statsTimer = setInterval(() => refreshStats(view), 2000);
   }
-  if (view === 'settings') main.innerHTML = `${heading('Settings', 'Customize how Umbra looks on this device.')}<section class="panel settings-row"><div><h2>Background effects</h2><p class="muted">Show the soft grayscale waves.</p></div><button class="button secondary" data-action="effects" aria-label="Background effects" aria-pressed="${document.documentElement.dataset.effects !== 'off'}">${document.documentElement.dataset.effects === 'off' ? 'Off' : 'On'}</button></section>`;
-  if (view === 'downloads') main.innerHTML = `${heading('Downloads', 'Manage game downloads in their original launchers for now.')}${empty('download', 'No download manager yet', 'Game downloads and queues are planned for a later version.')}`;
-  if (view === 'performance') main.innerHTML = `${heading('Performance', 'Check current hardware usage while performance tools are in development.')}${empty('zap', 'Optimization tools are planned', 'View live CPU and memory usage in the desktop app.', '<a class="button secondary" href="#monitor">Open system monitor</a>')}`;
-  if (view === 'profiles') main.innerHTML = `${heading('Game Profiles', 'Per-game launch options and notes are planned for a later version.')}${libraryContent(games, false, false)}`;
 }
 
 function openDialog() {
@@ -185,7 +310,7 @@ async function updateGame(button) {
   const game = games.find(item => item.id === button.dataset.id);
   if (!game) return;
   const action = button.dataset.action;
-  if (action === 'remove' && !window.confirm(`Remove “${game.title}” from Umbra?`)) return;
+  if (action === 'remove' && !window.confirm(`Remove “${game.title}” from Umbra? The game itself stays installed.`)) return;
   button.disabled = true;
   try {
     if (action === 'favorite') {
@@ -195,12 +320,12 @@ async function updateGame(button) {
     if (action === 'remove') {
       if (desktop) await desktop.remove(game.id);
       games = games.filter(item => item.id !== game.id);
-      notify('Game removed from your library.');
+      notify(`Removed ${game.title} from your library.`);
     }
     if (action === 'launch' && desktop) {
       const updated = await desktop.launch(game.id);
       games = games.map(item => item.id === game.id ? updated : item);
-      notify(`Launched ${game.title}.`);
+      notify(`Launching ${game.title}…`);
     }
     if (!desktop) writeLocal('umbra-library', games);
     const selector = `[data-action="${action}"][data-id="${CSS.escape(game.id)}"]`;
@@ -212,49 +337,49 @@ async function updateGame(button) {
   }
 }
 
-$('#navigation').innerHTML = Object.entries(pages).map(([view, [label, symbol]]) => `<a class="nav-link" href="#${view}" aria-label="${label}" title="${label}">${icon(symbol)}<span>${label}</span></a>`).join('');
+/* ---------- Events ---------- */
+
+applyAppearance();
+$('#navigation').innerHTML = Object.entries(pages).map(([view, [label, symbol]]) => `<a class="nav-link" href="#${view}" title="${label}">${icon(symbol)}<span>${label}</span></a>`).join('');
 document.querySelectorAll('[data-icon]').forEach(node => { node.innerHTML = icon(node.dataset.icon); });
-document.documentElement.dataset.effects = readLocal('umbra-effects', true) ? 'on' : 'off';
 if (!desktop) {
   $('#connection-label').textContent = 'Browser preview';
   $('#pick-file').disabled = true;
-  $('#file-hint').textContent = 'The preview saves library entries here. Use the Windows app to link and play an executable.';
+  $('#file-hint').textContent = 'In the preview, games are saved to this browser. Use the Windows app to link and launch an .exe.';
 }
 
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
 search.addEventListener('input', () => { if (activeView !== 'library') location.hash = 'library'; else updateLibraryResults(); });
+$('#topbar-add').addEventListener('click', openDialog);
 document.addEventListener('keydown', event => {
   if (event.key === '/' && !event.ctrlKey && !event.metaKey && !event.altKey && !gameDialog.open && !event.target.closest('input, select, textarea, [contenteditable]')) {
     event.preventDefault();
     search.focus();
   }
 });
-main.addEventListener('change', event => {
-  if (event.target.id === 'platform-filter') platform = event.target.value;
-  if (event.target.id === 'library-sort') sort = event.target.value;
-  if (activeView === 'library') updateLibraryResults();
-});
+
 main.addEventListener('click', event => {
   const button = event.target.closest('button[data-action]');
   if (!button) return;
-  const action = button.dataset.action;
+  const { action, value } = button.dataset;
   if (action === 'add') openDialog();
-  if (action === 'favorites') {
-    favoritesOnly = !favoritesOnly;
-    button.classList.toggle('primary', favoritesOnly);
-    button.classList.toggle('secondary', !favoritesOnly);
-    button.setAttribute('aria-pressed', favoritesOnly);
+  if (action === 'platform') { platform = value; if (!value) favoritesOnly = false; updateLibraryResults(); }
+  if (action === 'favorites') { favoritesOnly = !favoritesOnly; updateLibraryResults(); }
+  if (action === 'clear-filters') { platform = ''; favoritesOnly = false; search.value = ''; updateLibraryResults(); }
+  if (action === 'sort') {
+    sort = value;
+    button.parentElement.querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed', item === button));
     updateLibraryResults();
   }
-  if (action === 'effects') {
-    const enabled = document.documentElement.dataset.effects === 'off';
-    try {
-      writeLocal('umbra-effects', enabled);
-      document.documentElement.dataset.effects = enabled ? 'on' : 'off';
-      button.textContent = enabled ? 'On' : 'Off';
-      button.setAttribute('aria-pressed', enabled);
-    } catch { notify('Could not save the appearance setting.'); }
+  if (action === 'theme' || action === 'glass') {
+    saveAppearance({ [action]: value });
+    button.parentElement.querySelectorAll('button').forEach(item => item.setAttribute('aria-pressed', item === button));
   }
+  if (action === 'effects') {
+    saveAppearance({ effects: !appearance.effects });
+    button.setAttribute('aria-checked', appearance.effects);
+  }
+  if (action === 'reset-appearance') { saveAppearance({ theme: 'mono', glass: 'balanced', effects: true }); render(); notify('Appearance reset.'); }
   if (button.dataset.id) void updateGame(button);
 });
 
@@ -266,6 +391,7 @@ $('#pick-file').addEventListener('click', async () => {
   try {
     fileName = await desktop.choose();
     $('#file-label').textContent = fileName || 'Choose an .exe file';
+    button.classList.toggle('chosen', Boolean(fileName));
   } catch (error) { $('#form-error').textContent = error.message; }
   finally { button.disabled = false; }
 });
@@ -277,7 +403,7 @@ form.addEventListener('submit', async event => {
   input.title = input.title.trim();
   $('#form-error').textContent = '';
   if (!input.title || (desktop && !fileName)) {
-    $('#form-error').textContent = !input.title ? 'Enter a game name.' : 'Choose your game’s executable first.';
+    $('#form-error').textContent = !input.title ? 'Give the game a name.' : 'Choose the game’s .exe file first.';
     return;
   }
   submit.disabled = true;
