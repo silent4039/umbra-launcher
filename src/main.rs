@@ -6,6 +6,7 @@
 mod app;
 mod artwork;
 mod boost;
+mod detect;
 mod library;
 mod mods;
 mod monitor;
