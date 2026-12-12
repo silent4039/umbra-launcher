@@ -5,9 +5,13 @@
 
 mod app;
 mod artwork;
+mod boost;
 mod library;
 mod monitor;
+mod network;
+mod tasks;
 mod theme;
+mod tools;
 mod widgets;
 
 use std::path::PathBuf;

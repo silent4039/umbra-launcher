@@ -45,13 +45,15 @@ pub enum Icon {
     Check,
     Close,
     Folder,
+    Bolt,
+    Network,
 }
 
 /// Paints a line icon designed on a 24 by 24 grid into `rect`.
 pub fn paint_icon(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
     let scale = rect.width() / 24.0;
     let at = |x: f32, y: f32| rect.min + vec2(x, y) * scale;
-    let stroke = Stroke::new((1.8 * scale).max(1.3), color);
+    let stroke = Stroke::new((1.55 * scale).max(1.2), color);
     let line = |points: &[(f32, f32)]| {
         painter.add(Shape::line(
             points.iter().map(|&(x, y)| at(x, y)).collect(),
@@ -169,6 +171,26 @@ pub fn paint_icon(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
         Icon::Close => {
             line(&[(6.0, 6.0), (18.0, 18.0)]);
             line(&[(18.0, 6.0), (6.0, 18.0)]);
+        }
+        Icon::Bolt => closed(&[
+            (13.5, 2.5),
+            (5.0, 13.5),
+            (11.5, 13.5),
+            (10.5, 21.5),
+            (19.0, 10.5),
+            (12.5, 10.5),
+        ]),
+        Icon::Network => {
+            painter.circle_stroke(at(12.0, 12.0), 9.0 * scale, stroke);
+            let meridian: Vec<Pos2> = (0..=24)
+                .map(|step| {
+                    let angle = step as f32 / 24.0 * TAU;
+                    at(12.0 + 3.8 * angle.cos(), 12.0 + 9.0 * angle.sin())
+                })
+                .collect();
+            painter.add(Shape::line(meridian, stroke));
+            line(&[(3.5, 9.0), (20.5, 9.0)]);
+            line(&[(3.5, 15.0), (20.5, 15.0)]);
         }
         Icon::Folder => closed(&[
             (3.0, 6.0),
@@ -324,17 +346,27 @@ pub fn paint_icon_button(
         .ctx()
         .animate_bool_with_time(response.id, response.hovered(), 0.12);
     let painter = ui.painter();
+    // At rest the button sits back into the glass; it lifts on hover.
     painter.circle_filled(
         rect.center(),
         rect.width() / 2.0,
-        fill.lerp_to_gamma(Color32::from_white_alpha(46), hover * 0.6),
+        fill.gamma_multiply(0.6)
+            .lerp_to_gamma(Color32::from_white_alpha(40), hover * 0.7),
     );
-    let size = rect.width() * 0.44;
+    painter.circle_stroke(
+        rect.center(),
+        rect.width() / 2.0 - 0.5,
+        Stroke::new(
+            1.0_f32,
+            Color32::from_white_alpha((10.0 + hover * 20.0) as u8),
+        ),
+    );
+    let size = rect.width() * 0.42;
     paint_icon(
         painter,
         Rect::from_center_size(rect.center(), vec2(size, size)),
         icon,
-        color,
+        color.gamma_multiply(0.72 + 0.28 * hover),
     );
 }
 
@@ -534,5 +566,65 @@ pub fn top_corners(radius: u8) -> CornerRadius {
         ne: radius,
         sw: 0,
         se: 0,
+    }
+}
+
+/// A small live graph: a soft filled area under a line, scaled to `max`.
+pub fn sparkline(
+    ui: &mut Ui,
+    values: impl Iterator<Item = f32> + Clone,
+    max: f32,
+    height: f32,
+    color: Color32,
+) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    let painter = ui.painter_at(rect);
+    // A faint baseline across the whole width, so a graph that is still filling
+    // in from the right reads as a timeline rather than a broken chart.
+    painter.hline(
+        rect.x_range(),
+        rect.bottom() - 1.0,
+        Stroke::new(1.0_f32, color.gamma_multiply(0.14)),
+    );
+    let count = values.clone().count();
+    if count < 2 || max <= 0.0 {
+        return;
+    }
+    let slots = crate::monitor::HISTORY.max(count) - 1;
+    let step = rect.width() / slots as f32;
+    let start = rect.right() - step * (count - 1) as f32;
+    let points: Vec<Pos2> = values
+        .enumerate()
+        .map(|(index, value)| {
+            pos2(
+                start + step * index as f32,
+                rect.bottom() - 1.0 - (value / max).clamp(0.0, 1.0) * (rect.height() - 3.0),
+            )
+        })
+        .collect();
+    let mut mesh = Mesh::default();
+    let fill = color.gamma_multiply(0.16);
+    let clear = color.gamma_multiply(0.0);
+    for pair in points.windows(2) {
+        let base = mesh.vertices.len() as u32;
+        mesh.colored_vertex(pair[0], fill);
+        mesh.colored_vertex(pair[1], fill);
+        mesh.colored_vertex(pos2(pair[1].x, rect.bottom()), clear);
+        mesh.colored_vertex(pos2(pair[0].x, rect.bottom()), clear);
+        mesh.add_triangle(base, base + 1, base + 2);
+        mesh.add_triangle(base, base + 2, base + 3);
+    }
+    painter.add(Shape::mesh(mesh));
+    painter.add(Shape::line(points, Stroke::new(1.6_f32, color)));
+}
+
+/// A coloured dot for good, okay and poor readings.
+pub fn quality_color(good: bool, okay: bool) -> Color32 {
+    if good {
+        Color32::from_rgb(110, 231, 160)
+    } else if okay {
+        Color32::from_rgb(244, 200, 98)
+    } else {
+        Color32::from_rgb(255, 110, 110)
     }
 }
