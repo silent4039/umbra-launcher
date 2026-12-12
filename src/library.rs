@@ -176,6 +176,10 @@ impl Library {
         })
     }
 
+    pub fn directory(&self) -> &Path {
+        &self.directory
+    }
+
     pub fn games(&self) -> &[Game] {
         &self.games
     }
@@ -259,6 +263,15 @@ impl Library {
     }
 }
 
+/// True when another Umbra window holds this library open.
+pub fn is_open_elsewhere(directory: &Path) -> bool {
+    OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(directory.join("library.lock"))
+        .is_ok_and(|lock| matches!(lock.try_lock(), Err(std::fs::TryLockError::WouldBlock)))
+}
+
 fn validate_executable(path: &Path) -> io::Result<()> {
     let is_exe = path
         .extension()
@@ -275,14 +288,14 @@ fn executable_key(path: &Path) -> String {
     path.to_string_lossy().to_lowercase()
 }
 
-fn timestamp() -> u64 {
+pub(crate) fn timestamp() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as u64
 }
 
-fn read_json<T: serde::de::DeserializeOwned + Default>(path: &Path) -> io::Result<T> {
+pub(crate) fn read_json<T: serde::de::DeserializeOwned + Default>(path: &Path) -> io::Result<T> {
     match File::open(path) {
         Ok(file) => Ok(serde_json::from_reader(io::BufReader::new(file))?),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(T::default()),
@@ -290,7 +303,7 @@ fn read_json<T: serde::de::DeserializeOwned + Default>(path: &Path) -> io::Resul
     }
 }
 
-fn write_json<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
+pub(crate) fn write_json<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
     let directory = path
         .parent()
         .expect("application data file has a directory");

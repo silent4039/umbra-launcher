@@ -24,6 +24,18 @@ For testing with separate data, pass an absolute folder with `cargo run --locked
 - **Network**: live ping, jitter and loss to eight cloud regions that game servers run in, download and upload graphs, a DNS speed test with one-click switching to Cloudflare, Google or Quad9, and DNS cache flushing. Connect the free Cloudflare WARP VPN in one click (Umbra installs it with winget if needed), or bring your own WireGuard tunnel.
 - **System**: processor, memory and uptime facts, live CPU, memory and network graphs, per-core load, storage space per drive and the apps using the most memory or CPU, with a button to close them. Windows essentials are never offered for closing.
 - Eight colour themes and three panel transparency levels in Settings.
+- Mods: search Nexus Mods and Thunderstore for a library game, install in one click, switch mods on and off, check for updates and remove them. See below.
+
+## Modding
+
+Open **Mods**, pick a game and tell Umbra its folder plus where its mods come from: a Nexus Mods game name (the part after `nexusmods.com/`, like `skyrimspecialedition`) and/or a Thunderstore community (like `lethal-company`).
+
+- **Thunderstore** needs no account. Packages install with their dependencies (BepInEx included), laid out the way BepInEx mod managers do.
+- **Nexus Mods** uses your own personal API key, pasted in Settings (get it from the API section of your Nexus account). Nexus Premium accounts install straight from Umbra. Free accounts press **Get**, then **Mod manager download** on the Nexus page; on Windows, click **Use Umbra** under Settings > Mods once so those links open in Umbra.
+- Every mod is unpacked into Umbra's own folder first and copied into the game when switched on. Game files a mod replaces are backed up and put back when it is switched off or removed. When two mods ship the same file, the newest one wins and the older one comes back if the newer one is switched off.
+- `.zip` and `.7z` archives are supported. `.rar` archives and FOMOD installer options are not yet.
+
+Mod data lives in `%APPDATA%\Umbra\mods`. Before shipping Umbra publicly, register it with Nexus Mods to get an app slug for their SSO sign-in; personal keys are meant for personal and testing use.
 
 Changes that need administrator rights (switching DNS, starting or stopping a WireGuard tunnel) ask Windows for permission first. Nothing changes until you turn it on. Umbra does not route your game traffic through its own servers the way ExitLag does: that needs a paid relay network, so the Network page shows you the fastest region instead and lets you add a VPN.
 
@@ -31,7 +43,7 @@ Automatic game detection, downloads, playtime totals, and editable per-game prof
 
 ## Development
 
-`src/app.rs` implements the interface with [egui and eframe](https://docs.rs/eframe/0.33.3/eframe/), `src/widgets.rs` holds the pill buttons, chips, switches and painted line icons, and `src/theme.rs` defines the colour themes. `src/artwork.rs` generates the grayscale artwork, `src/library.rs` manages launcher data and starts games, and `src/monitor.rs` samples hardware usage and keeps a minute of history for the graphs. `src/tools.rs` draws the Boost, Network and System pages. The Windows commands behind them live in `src/boost.rs` (power plans, Game Mode, priority, cleanup) and `src/network.rs` (region pings, DNS, WARP and WireGuard), and run on background threads through `src/tasks.rs` so the window never freezes.
+`src/app.rs` implements the interface with [egui and eframe](https://docs.rs/eframe/0.33.3/eframe/), `src/widgets.rs` holds the pill buttons, chips, switches and painted line icons, and `src/theme.rs` defines the colour themes. `src/artwork.rs` generates the grayscale artwork, `src/library.rs` manages launcher data and starts games, and `src/monitor.rs` samples hardware usage and keeps a minute of history for the graphs. `src/tools.rs` draws the Boost, Network and System pages. The Windows commands behind them live in `src/boost.rs` (power plans, Game Mode, priority, cleanup) and `src/network.rs` (region pings, DNS, WARP and WireGuard), and run on background threads through `src/tasks.rs` so the window never freezes. `src/mods/` holds modding: `nexus.rs` and `thunderstore.rs` talk to the mod sites, `deploy.rs` unpacks and arranges archives, `store.rs` switches mods on and off safely, and `worker.rs` runs all of it off the UI thread. `src/mods_ui.rs` draws the Mods page.
 
 ```powershell
 cargo fmt --check

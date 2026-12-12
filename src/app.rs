@@ -14,6 +14,9 @@ use std::process::Child;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+#[path = "mods_ui.rs"]
+mod mods_ui;
+
 const BASE: Color32 = Color32::from_gray(10);
 const DIALOG_WIDTH: f32 = 440.0;
 
@@ -21,6 +24,7 @@ const DIALOG_WIDTH: f32 = 440.0;
 pub(crate) enum Page {
     Home,
     Library,
+    Mods,
     Boost,
     Network,
     System,
@@ -28,9 +32,10 @@ pub(crate) enum Page {
 }
 
 impl Page {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 7] = [
         Self::Home,
         Self::Library,
+        Self::Mods,
         Self::Boost,
         Self::Network,
         Self::System,
@@ -41,6 +46,7 @@ impl Page {
         match self {
             Self::Home => "Home",
             Self::Library => "Library",
+            Self::Mods => "Mods",
             Self::Boost => "Boost",
             Self::Network => "Network",
             Self::System => "System",
@@ -52,6 +58,7 @@ impl Page {
         match self {
             Self::Home => Icon::Home,
             Self::Library => Icon::Library,
+            Self::Mods => Icon::Mods,
             Self::Boost => Icon::Bolt,
             Self::Network => Icon::Network,
             Self::System => Icon::System,
@@ -94,6 +101,7 @@ pub struct Umbra {
     pub(crate) status: Option<(String, Instant)>,
     pub(crate) children: Vec<Child>,
     pub(crate) tools: crate::tools::Tools,
+    mods: mods_ui::ModsUi,
 }
 
 impl Umbra {
@@ -114,7 +122,13 @@ impl Umbra {
             }
         }
         apply_style(ctx, &Palette::new(preferences.theme, preferences.glass));
+        let data_directory = library
+            .as_ref()
+            .ok()
+            .map(|library| library.directory().to_owned());
+        let custom_directory = std::env::args_os().any(|arg| arg == "--user-data-dir");
         Self {
+            mods: mods_ui::ModsUi::new(ctx, data_directory, custom_directory),
             artwork: Artwork::new(ctx),
             monitor: Monitor::new(),
             library,
@@ -809,6 +823,8 @@ impl Umbra {
             );
         });
         ui.add_space(16.0);
+        self.mods_settings(ui, p, width);
+        ui.add_space(16.0);
         section(ui, p, width, |ui| {
             ui.label(strong("About", 18.0, p.text));
             ui.add_space(4.0);
@@ -1124,6 +1140,7 @@ impl eframe::App for Umbra {
                 ctx.request_repaint_after(remaining);
             }
         }
+        self.poll_mods(ctx);
         ctx.request_repaint_after(self.monitor.tick());
         self.poll_tools(ctx);
         let p = self.palette();
@@ -1153,6 +1170,7 @@ impl eframe::App for Umbra {
                             match self.page {
                                 Page::Home => self.home(ui, &p),
                                 Page::Library => self.library_page(ui, &p),
+                                Page::Mods => self.mods_page(ui, &p),
                                 Page::Boost => self.boost_page(ui, &p),
                                 Page::Network => self.network_page(ui, &p),
                                 Page::System => self.system_page(ui, &p),

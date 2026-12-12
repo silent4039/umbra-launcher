@@ -45,6 +45,10 @@ pub enum Icon {
     Check,
     Close,
     Folder,
+    Mods,
+    Download,
+    Refresh,
+    External,
     Bolt,
     Network,
 }
@@ -171,6 +175,47 @@ pub fn paint_icon(painter: &Painter, rect: Rect, icon: Icon, color: Color32) {
         Icon::Close => {
             line(&[(6.0, 6.0), (18.0, 18.0)]);
             line(&[(18.0, 6.0), (6.0, 18.0)]);
+        }
+        Icon::Mods => {
+            // Three stacked layers: mods sitting on top of the game.
+            closed(&[(12.0, 3.5), (21.0, 8.0), (12.0, 12.5), (3.0, 8.0)]);
+            line(&[(3.0, 12.0), (12.0, 16.5), (21.0, 12.0)]);
+            line(&[(3.0, 16.0), (12.0, 20.5), (21.0, 16.0)]);
+        }
+        Icon::Download => {
+            line(&[(12.0, 4.0), (12.0, 15.0)]);
+            line(&[(7.0, 10.5), (12.0, 15.5), (17.0, 10.5)]);
+            line(&[(4.5, 15.5), (4.5, 20.0), (19.5, 20.0), (19.5, 15.5)]);
+        }
+        Icon::Refresh => {
+            let center = at(12.0, 12.0);
+            let points: Vec<Pos2> = (0..=20)
+                .map(|step| {
+                    let angle = -TAU * 0.2 + step as f32 / 20.0 * TAU * 0.8;
+                    center + vec2(angle.cos(), angle.sin()) * 7.5 * scale
+                })
+                .collect();
+            let end = *points.last().expect("arc has points");
+            painter.add(Shape::line(points, stroke));
+            painter.add(Shape::line(
+                vec![
+                    end + vec2(-4.0, -1.5) * scale,
+                    end,
+                    end + vec2(1.0, -4.5) * scale,
+                ],
+                stroke,
+            ));
+        }
+        Icon::External => {
+            line(&[(13.0, 4.0), (20.0, 4.0), (20.0, 11.0)]);
+            line(&[(20.0, 4.0), (11.0, 13.0)]);
+            line(&[
+                (17.0, 14.0),
+                (17.0, 20.0),
+                (4.0, 20.0),
+                (4.0, 7.0),
+                (10.0, 7.0),
+            ]);
         }
         Icon::Bolt => closed(&[
             (13.5, 2.5),
