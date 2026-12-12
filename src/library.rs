@@ -107,12 +107,16 @@ impl Game {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Preferences {
     pub background_effects: bool,
     pub theme: Theme,
     pub glass: Glass,
+    /// Switch to a high performance power plan and raise game priority while playing.
+    pub boost_games: bool,
+    /// A WireGuard tunnel config the player chose, if any.
+    pub vpn_config: Option<PathBuf>,
 }
 
 impl Default for Preferences {
@@ -121,6 +125,8 @@ impl Default for Preferences {
             background_effects: true,
             theme: Theme::default(),
             glass: Glass::default(),
+            boost_games: false,
+            vpn_config: None,
         }
     }
 }
@@ -236,8 +242,8 @@ impl Library {
         read_json(&self.directory.join("preferences.json"))
     }
 
-    pub fn save_preferences(&self, preferences: Preferences) -> io::Result<()> {
-        write_json(&self.directory.join("preferences.json"), &preferences)
+    pub fn save_preferences(&self, preferences: &Preferences) -> io::Result<()> {
+        write_json(&self.directory.join("preferences.json"), preferences)
     }
 
     fn update(&mut self, id: &str, edit: impl FnOnce(&mut Game)) -> io::Result<()> {
@@ -357,7 +363,7 @@ mod tests {
         library.toggle_favorite("electron-game")?;
         library.record_launch("electron-game")?;
         library.add("New game", Platform::Pc, Cover::Lunar, second)?;
-        library.save_preferences(Preferences {
+        library.save_preferences(&Preferences {
             background_effects: false,
             theme: Theme::Violet,
             ..Preferences::default()

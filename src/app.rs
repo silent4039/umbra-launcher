@@ -21,19 +21,23 @@ const BASE: Color32 = Color32::from_gray(10);
 const DIALOG_WIDTH: f32 = 440.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Page {
+pub(crate) enum Page {
     Home,
     Library,
     Mods,
+    Boost,
+    Network,
     System,
     Settings,
 }
 
 impl Page {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 7] = [
         Self::Home,
         Self::Library,
         Self::Mods,
+        Self::Boost,
+        Self::Network,
         Self::System,
         Self::Settings,
     ];
@@ -43,6 +47,8 @@ impl Page {
             Self::Home => "Home",
             Self::Library => "Library",
             Self::Mods => "Mods",
+            Self::Boost => "Boost",
+            Self::Network => "Network",
             Self::System => "System",
             Self::Settings => "Settings",
         }
@@ -53,6 +59,8 @@ impl Page {
             Self::Home => Icon::Home,
             Self::Library => Icon::Library,
             Self::Mods => Icon::Mods,
+            Self::Boost => Icon::Bolt,
+            Self::Network => Icon::Network,
             Self::System => Icon::System,
             Self::Settings => Icon::Settings,
         }
@@ -60,10 +68,10 @@ impl Page {
 }
 
 /// Features that are planned but not built yet. Listed quietly in the sidebar.
-const COMING_SOON: [&str; 3] = ["Downloads", "Game profiles", "Optimisation"];
+const COMING_SOON: [&str; 2] = ["Downloads", "Game profiles"];
 
 #[derive(Default)]
-struct AddGame {
+pub(crate) struct AddGame {
     title: String,
     platform: Platform,
     cover: Cover,
@@ -79,19 +87,20 @@ enum GameAction {
 }
 
 pub struct Umbra {
-    artwork: Artwork,
-    monitor: Monitor,
-    library: Result<Library, String>,
-    preferences: Preferences,
-    page: Page,
-    search: String,
-    platform: Option<Platform>,
-    favorites_only: bool,
-    sort_by_title: bool,
-    adding: Option<AddGame>,
-    removing: Option<Game>,
-    status: Option<(String, Instant)>,
-    children: Vec<Child>,
+    pub(crate) artwork: Artwork,
+    pub(crate) monitor: Monitor,
+    pub(crate) library: Result<Library, String>,
+    pub(crate) preferences: Preferences,
+    pub(crate) page: Page,
+    pub(crate) search: String,
+    pub(crate) platform: Option<Platform>,
+    pub(crate) favorites_only: bool,
+    pub(crate) sort_by_title: bool,
+    pub(crate) adding: Option<AddGame>,
+    pub(crate) removing: Option<Game>,
+    pub(crate) status: Option<(String, Instant)>,
+    pub(crate) children: Vec<Child>,
+    pub(crate) tools: crate::tools::Tools,
     mods: mods_ui::ModsUi,
 }
 
@@ -133,6 +142,7 @@ impl Umbra {
             adding: None,
             removing: None,
             children: Vec::new(),
+            tools: crate::tools::Tools::default(),
         }
     }
 
@@ -576,8 +586,7 @@ impl Umbra {
     }
 
     fn system_glance(&mut self, ui: &mut Ui, p: &Palette) {
-        let (sample, refresh_in) = self.monitor.sample();
-        ui.ctx().request_repaint_after(refresh_in);
+        let sample = self.monitor.sample();
         let used = sample.memory_total.saturating_sub(sample.memory_available);
         let memory = fraction(used, sample.memory_total);
         let cpu = sample.cpu_percent;
@@ -753,56 +762,6 @@ impl Umbra {
         }
     }
 
-    /* ---------- System ---------- */
-
-    fn system_page(&mut self, ui: &mut Ui, p: &Palette) {
-        heading(
-            ui,
-            p,
-            "System",
-            "Live CPU and memory usage, refreshed every couple of seconds.",
-        );
-        let (sample, refresh_in) = self.monitor.sample();
-        ui.ctx().request_repaint_after(refresh_in);
-        let used = sample.memory_total.saturating_sub(sample.memory_available);
-        let memory = fraction(used, sample.memory_total);
-        let metrics = [
-            (
-                "CPU",
-                format!("{:.0}%", sample.cpu_percent),
-                sample.cpu_name.to_owned(),
-                Some(sample.cpu_percent / 100.0),
-            ),
-            (
-                "Memory in use",
-                gib(used),
-                format!("{:.0}% of {}", memory * 100.0, gib(sample.memory_total)),
-                Some(memory),
-            ),
-            (
-                "Available memory",
-                gib(sample.memory_available),
-                "Free for games and apps".to_owned(),
-                None,
-            ),
-            (
-                "Uptime",
-                format!("{}h {}m", sample.uptime / 3600, sample.uptime / 60 % 60),
-                "Since your PC last started".to_owned(),
-                None,
-            ),
-        ];
-        let columns = if ui.available_width() >= 1000.0 { 4 } else { 2 };
-        for row in metrics.chunks(columns) {
-            ui.columns(columns, |cells| {
-                for (cell, (label, value, detail, progress)) in cells.iter_mut().zip(row) {
-                    metric(cell, p, label, value, detail, *progress);
-                }
-            });
-            ui.add_space(16.0);
-        }
-    }
-
     /* ---------- Settings ---------- */
 
     fn settings(&mut self, ui: &mut Ui, p: &Palette) {
@@ -812,7 +771,7 @@ impl Umbra {
             "Settings",
             "Make Umbra look the way you like. Changes save automatically.",
         );
-        let mut next = self.preferences;
+        let mut next = self.preferences.clone();
         let width = ui.available_width().min(960.0);
         section(ui, p, width, |ui| {
             ui.label(strong("Colour theme", 18.0, p.text));
@@ -896,14 +855,14 @@ impl Umbra {
         }
     }
 
-    fn save_preferences(&mut self, ctx: &egui::Context, next: Preferences) {
+    pub(crate) fn save_preferences(&mut self, ctx: &egui::Context, next: Preferences) {
         let result = self
             .library
             .as_ref()
             .map_err(String::clone)
             .and_then(|library| {
                 library
-                    .save_preferences(next)
+                    .save_preferences(&next)
                     .map_err(|error| error.to_string())
             });
         match result {
@@ -1131,7 +1090,7 @@ impl Umbra {
         self.library.as_ref().map_or(&[], Library::games)
     }
 
-    fn notify(&mut self, message: String) {
+    pub(crate) fn notify(&mut self, message: String) {
         self.status = Some((message, Instant::now()));
     }
 
@@ -1148,6 +1107,9 @@ impl Umbra {
             GameAction::Remove => self.removing = Some(game.clone()),
             GameAction::Play => match game.spawn() {
                 Ok(child) => {
+                    if self.preferences.boost_games {
+                        self.tools.start_game_boost(child.id());
+                    }
                     self.children.push(child);
                     match library.record_launch(&game.id) {
                         Ok(()) => self.notify(format!("Launching {}…", game.title)),
@@ -1179,6 +1141,8 @@ impl eframe::App for Umbra {
             }
         }
         self.poll_mods(ctx);
+        ctx.request_repaint_after(self.monitor.tick());
+        self.poll_tools(ctx);
         let p = self.palette();
         // The flowing background sits behind every panel; panels are translucent glass on top.
         let screen = ctx.content_rect();
@@ -1207,6 +1171,8 @@ impl eframe::App for Umbra {
                                 Page::Home => self.home(ui, &p),
                                 Page::Library => self.library_page(ui, &p),
                                 Page::Mods => self.mods_page(ui, &p),
+                                Page::Boost => self.boost_page(ui, &p),
+                                Page::Network => self.network_page(ui, &p),
                                 Page::System => self.system_page(ui, &p),
                                 Page::Settings => self.settings(ui, &p),
                             }
@@ -1214,28 +1180,29 @@ impl eframe::App for Umbra {
                 });
         });
         self.dialogs(ctx, frame, &p);
+        self.tool_dialogs(ctx, frame, &p);
         self.toast(ctx, &p);
     }
 }
 
 /* ---------- Pieces ---------- */
 
-fn text(label: impl Into<String>, size: f32, color: Color32) -> RichText {
+pub(crate) fn text(label: impl Into<String>, size: f32, color: Color32) -> RichText {
     RichText::new(label).font(regular(size)).color(color)
 }
 
-fn strong(label: impl Into<String>, size: f32, color: Color32) -> RichText {
+pub(crate) fn strong(label: impl Into<String>, size: f32, color: Color32) -> RichText {
     RichText::new(label).font(semibold(size)).color(color)
 }
 
-fn eyebrow(label: &str, p: &Palette) -> RichText {
+pub(crate) fn eyebrow(label: &str, p: &Palette) -> RichText {
     RichText::new(label)
         .font(semibold(12.0))
         .extra_letter_spacing(1.4)
         .color(p.accent)
 }
 
-fn heading(ui: &mut Ui, p: &Palette, title: &str, description: &str) {
+pub(crate) fn heading(ui: &mut Ui, p: &Palette, title: &str, description: &str) {
     ui.add_space(6.0);
     ui.label(RichText::new(title).font(display(40.0)).color(p.text));
     ui.add_space(2.0);
@@ -1243,7 +1210,7 @@ fn heading(ui: &mut Ui, p: &Palette, title: &str, description: &str) {
     ui.add_space(22.0);
 }
 
-fn section(ui: &mut Ui, p: &Palette, width: f32, content: impl FnOnce(&mut Ui)) {
+pub(crate) fn section(ui: &mut Ui, p: &Palette, width: f32, content: impl FnOnce(&mut Ui)) {
     widgets::glass(p, 22)
         .inner_margin(Margin::same(24))
         .show(ui, |ui| {
@@ -1252,7 +1219,7 @@ fn section(ui: &mut Ui, p: &Palette, width: f32, content: impl FnOnce(&mut Ui)) 
         });
 }
 
-fn setting_row(
+pub(crate) fn setting_row(
     ui: &mut Ui,
     p: &Palette,
     title: &str,
@@ -1270,7 +1237,7 @@ fn setting_row(
     ui.add_space(12.0);
 }
 
-fn divider(ui: &mut Ui, p: &Palette) {
+pub(crate) fn divider(ui: &mut Ui, p: &Palette) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
     ui.painter().hline(
         rect.x_range(),
@@ -1300,7 +1267,7 @@ fn input_frame(p: &Palette, highlighted: bool) -> Frame {
         .inner_margin(Margin::symmetric(14, 11))
 }
 
-fn empty_state(
+pub(crate) fn empty_state(
     ui: &mut Ui,
     p: &Palette,
     title: &str,
@@ -1334,12 +1301,13 @@ fn nav_item(ui: &mut Ui, p: &Palette, page: Page, selected: bool, narrow: bool) 
     let hover = ui
         .ctx()
         .animate_bool_with_time(response.id, response.hovered(), 0.12);
+    // The active page is tinted rather than filled, so the icons melt into the glass.
     let (fill, color) = if selected {
-        (p.accent, p.on_accent)
+        (p.accent.gamma_multiply(0.16), p.accent)
     } else {
         (
-            Color32::from_white_alpha((hover * 16.0) as u8),
-            p.muted.lerp_to_gamma(p.text, hover),
+            Color32::from_white_alpha((hover * 12.0) as u8),
+            p.faint.lerp_to_gamma(p.text, hover),
         )
     };
     let painter = ui.painter();
@@ -1359,7 +1327,11 @@ fn nav_item(ui: &mut Ui, p: &Palette, page: Page, selected: bool, narrow: bool) 
             Align2::LEFT_CENTER,
             page.title(),
             semibold(14.0),
-            color,
+            if selected {
+                p.text
+            } else {
+                p.muted.lerp_to_gamma(p.text, hover)
+            },
         );
     }
     let response = response.on_hover_cursor(CursorIcon::PointingHand);
@@ -1399,39 +1371,27 @@ fn step(ui: &mut Ui, p: &Palette, number: u8, label: &str) {
     );
 }
 
-fn split_row(ui: &mut Ui, p: &Palette, left: &str, right: &str) {
+pub(crate) fn split_row(ui: &mut Ui, p: &Palette, left: &str, right: &str) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::hover());
+    let right = ui
+        .painter()
+        .layout_no_wrap(right.to_owned(), semibold(13.0), p.text);
+    let room = (rect.width() - right.size().x - 16.0).max(40.0);
+    let left = truncated(ui, left, regular(13.0), p.muted, room);
     let painter = ui.painter();
-    painter.text(
-        rect.left_center(),
-        Align2::LEFT_CENTER,
+    painter.galley(
+        pos2(rect.left(), rect.center().y - left.size().y / 2.0),
         left,
-        regular(13.0),
         p.muted,
     );
-    painter.text(
-        rect.right_center(),
-        Align2::RIGHT_CENTER,
+    painter.galley(
+        pos2(
+            rect.right() - right.size().x,
+            rect.center().y - right.size().y / 2.0,
+        ),
         right,
-        semibold(13.0),
         p.text,
     );
-}
-
-fn metric(ui: &mut Ui, p: &Palette, label: &str, value: &str, detail: &str, progress: Option<f32>) {
-    widgets::glass(p, 20).show(ui, |ui| {
-        ui.set_min_width(ui.available_width());
-        ui.set_min_height(132.0);
-        ui.label(strong(label, 14.0, p.muted));
-        ui.add_space(4.0);
-        ui.label(RichText::new(value).font(display(38.0)).color(p.text));
-        ui.add_space(8.0);
-        if let Some(progress) = progress {
-            widgets::meter(ui, p, progress);
-            ui.add_space(8.0);
-        }
-        ui.add(Label::new(text(detail, 12.5, p.muted)).truncate());
-    });
 }
 
 fn game_card(
@@ -1676,7 +1636,13 @@ fn cover_choice(
 }
 
 /// Lays out one line of text, cutting it with an ellipsis to fit `width`.
-fn truncated(ui: &Ui, label: &str, font: egui::FontId, color: Color32, width: f32) -> Arc<Galley> {
+pub(crate) fn truncated(
+    ui: &Ui,
+    label: &str,
+    font: egui::FontId,
+    color: Color32,
+    width: f32,
+) -> Arc<Galley> {
     let mut job = LayoutJob::simple_singleline(label.to_owned(), font, color);
     job.wrap.max_width = width;
     job.wrap.max_rows = 1;
@@ -1697,7 +1663,7 @@ fn time_ago(millis: u64) -> String {
     }
 }
 
-fn fraction(part: u64, total: u64) -> f32 {
+pub(crate) fn fraction(part: u64, total: u64) -> f32 {
     if total > 0 {
         part as f32 / total as f32
     } else {
@@ -1705,7 +1671,7 @@ fn fraction(part: u64, total: u64) -> f32 {
     }
 }
 
-fn gib(bytes: u64) -> String {
+pub(crate) fn gib(bytes: u64) -> String {
     format!("{:.1} GB", bytes as f64 / 1024.0_f64.powi(3))
 }
 
