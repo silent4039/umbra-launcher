@@ -1,34 +1,35 @@
 # Umbra
 
-Umbra is a Windows gaming launcher with see-through glass panels over a soft, flowing background. Pick a colour theme, panel transparency, and whether the background waves show in Settings.
+Umbra is a native Windows gaming launcher written in Rust. It has a black and white interface with a flowing background that can be turned off in Settings.
 
 ## Run locally
 
-Install Node.js 22.12 or newer with npm, then run the following in the project folder. Once the app has started successfully, you can also double-click `Launch Umbra.cmd` to reopen it on Windows.
+Install [Rust](https://rustup.rs/) and the Windows C++ build tools if prompted by the Rust installer. Then run this in the project folder.
 
 ```powershell
-npm ci
-npm start
+cargo run --locked
 ```
 
-In the desktop app, choose **Add game** (top right), enter its name and platform, and select the `.exe` you normally use to start it. The library is stored in Umbra's application data on this PC. Game ownership and authentication remain with each game and its platform.
+To build a Windows executable, run `cargo build --release --locked` and open `target\release\umbra.exe`.
 
-For the browser preview, run `npm run preview` and open `http://127.0.0.1:4173`. The preview keeps its own library in browser storage. Executable selection, launching, and hardware stats require the Windows app.
+Choose **Add game**, enter its name and platform, and select the `.exe` you normally use to start it. The Windows app reads the existing `%APPDATA%\Umbra\library.json`, preserving games, favorites, and last played timestamps from the earlier desktop version. Appearance preferences are stored in a separate `preferences.json`; choose your preferred setting again on the first run. The earlier browser preview used browser storage and is not part of this build.
+
+For testing with separate data, pass an absolute folder with `cargo run --locked -- --user-data-dir C:\path\to\data`.
 
 ## Current features
 
-- Manual game entries, four cover styles, search, platform filters, sorting, and favourites.
-- Home picks up your last played game with a big Play button, plus recent games, favourites and a live system glance.
-- Live CPU and memory usage, available RAM, and system uptime on the System page.
-- Settings with eight colour themes, three panel transparency levels, and a background effects switch.
+- Manual game entries, four cover styles, search, platform filters, sorting, and favorites.
+- Launch games from their executables and see the last launched games on Home.
+- Live CPU and memory usage, available RAM, and system uptime in the desktop app.
 
-Automatic game detection, downloads, optimization tools, playtime totals, and editable per-game profiles are planned for future stages. They are listed under Coming soon in the sidebar.
+Automatic game detection, downloads, optimization tools, playtime totals, and editable per-game profiles are planned for future stages. The Downloads and Performance pages show their current status.
 
 ## Development
 
-The renderer lives in `src/`. Electron handles native file selection and launch requests in `desktop/`, and `desktop/library.cjs` owns the local library file. See Electron's [security guide](https://www.electronjs.org/docs/latest/tutorial/security/) for the desktop window and preload settings.
+`src/app.rs` implements the interface with [egui and eframe](https://docs.rs/eframe/0.33.3/eframe/). `src/artwork.rs` generates the grayscale artwork, `src/library.rs` manages launcher data and starts games, and `src/monitor.rs` samples hardware usage.
 
 ```powershell
-npm run check
-npm test
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
 ```
