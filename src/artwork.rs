@@ -48,10 +48,31 @@ impl Artwork {
     }
 }
 
-pub fn paint(painter: &Painter, texture: &TextureHandle, rect: Rect, radius: u8) {
-    let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+/// Paints a texture so it fills `rect`, cropping instead of stretching.
+pub fn paint_fill(
+    painter: &Painter,
+    texture: &TextureHandle,
+    rect: Rect,
+    radius: impl Into<CornerRadius>,
+) {
+    let [width, height] = texture.size();
+    let texture_aspect = width as f32 / height as f32;
+    let rect_aspect = rect.width() / rect.height().max(1.0);
+    let uv = if rect_aspect > texture_aspect {
+        let visible = texture_aspect / rect_aspect;
+        Rect::from_min_max(
+            pos2(0.0, 0.5 - visible / 2.0),
+            pos2(1.0, 0.5 + visible / 2.0),
+        )
+    } else {
+        let visible = rect_aspect / texture_aspect;
+        Rect::from_min_max(
+            pos2(0.5 - visible / 2.0, 0.0),
+            pos2(0.5 + visible / 2.0, 1.0),
+        )
+    };
     painter.add(
-        egui::epaint::RectShape::filled(rect, CornerRadius::same(radius), Color32::WHITE)
+        egui::epaint::RectShape::filled(rect, radius, Color32::WHITE)
             .with_texture(texture.id(), uv),
     );
 }

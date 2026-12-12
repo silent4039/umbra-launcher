@@ -1,70 +1,54 @@
 use crate::artwork::{self, Artwork};
 use crate::library::{Cover, Game, Library, Platform, Preferences};
 use crate::monitor::Monitor;
+use crate::theme::{Glass, Palette, Theme};
+use crate::widgets::{self, Icon, Kind, Size, display, regular, semibold};
 use eframe::egui::{
-    self, Align, Button, CentralPanel, Color32, ComboBox, FontId, Frame, Id, Label, Layout, Margin,
-    RichText, ScrollArea, SidePanel, Stroke, TextEdit, TopBottomPanel, Ui, UiBuilder, vec2,
+    self, Align, Align2, CentralPanel, Color32, CursorIcon, Frame, Galley, Id, Label, Layout,
+    Margin, Rect, RichText, ScrollArea, Sense, SidePanel, Stroke, StrokeKind, TextEdit,
+    TopBottomPanel, Ui, UiBuilder, pos2, text::LayoutJob, vec2,
 };
 use std::cmp::Reverse;
 use std::path::PathBuf;
 use std::process::Child;
+use std::sync::Arc;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-const WHITE: Color32 = Color32::from_gray(246);
-const MUTED: Color32 = Color32::from_gray(165);
-const LINE: Color32 = Color32::from_gray(47);
-const BASE: Color32 = Color32::from_gray(11);
-const CARD: Color32 = Color32::from_gray(22);
+const BASE: Color32 = Color32::from_gray(10);
+const DIALOG_WIDTH: f32 = 440.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Page {
     Home,
     Library,
-    Downloads,
-    Performance,
-    Ram,
-    Monitor,
-    Profiles,
+    System,
     Settings,
 }
 
 impl Page {
-    const ALL: [Self; 8] = [
-        Self::Home,
-        Self::Library,
-        Self::Downloads,
-        Self::Performance,
-        Self::Ram,
-        Self::Monitor,
-        Self::Profiles,
-        Self::Settings,
-    ];
+    const ALL: [Self; 4] = [Self::Home, Self::Library, Self::System, Self::Settings];
 
     fn title(self) -> &'static str {
         match self {
             Self::Home => "Home",
-            Self::Library => "My Library",
-            Self::Downloads => "Downloads",
-            Self::Performance => "Performance",
-            Self::Ram => "RAM Manager",
-            Self::Monitor => "System Monitor",
-            Self::Profiles => "Game Profiles",
+            Self::Library => "Library",
+            Self::System => "System",
             Self::Settings => "Settings",
         }
     }
 
-    fn glyph(self) -> &'static str {
+    fn icon(self) -> Icon {
         match self {
-            Self::Home => "⌂",
-            Self::Library => "▦",
-            Self::Downloads => "↓",
-            Self::Performance => "◇",
-            Self::Ram => "▤",
-            Self::Monitor => "▣",
-            Self::Profiles => "◉",
-            Self::Settings => "⚙",
+            Self::Home => Icon::Home,
+            Self::Library => Icon::Library,
+            Self::System => Icon::System,
+            Self::Settings => Icon::Settings,
         }
     }
 }
+
+/// Features that are planned but not built yet. Listed quietly in the sidebar.
+const COMING_SOON: [&str; 3] = ["Downloads", "Game profiles", "Optimisation"];
 
 #[derive(Default)]
 struct AddGame {
@@ -94,31 +78,13 @@ pub struct Umbra {
     sort_by_title: bool,
     adding: Option<AddGame>,
     removing: Option<Game>,
-    status: Option<(String, std::time::Instant)>,
+    status: Option<(String, Instant)>,
     children: Vec<Child>,
 }
 
 impl Umbra {
     pub fn new(ctx: &egui::Context, directory: PathBuf) -> Self {
         configure_fonts(ctx);
-        let mut visuals = egui::Visuals::dark();
-        visuals.panel_fill = BASE;
-        visuals.window_fill = CARD;
-        visuals.extreme_bg_color = Color32::from_gray(18);
-        visuals.override_text_color = Some(WHITE);
-        visuals.selection.bg_fill = Color32::from_gray(44);
-        visuals.selection.stroke = Stroke::new(1.0_f32, Color32::from_gray(100));
-        visuals.widgets.inactive.weak_bg_fill = Color32::from_gray(25);
-        visuals.widgets.hovered.weak_bg_fill = Color32::from_gray(44);
-        visuals.widgets.active.weak_bg_fill = Color32::from_gray(53);
-        ctx.set_visuals(visuals);
-        ctx.style_mut(|style| {
-            style
-                .text_styles
-                .insert(egui::TextStyle::Body, FontId::proportional(14.0));
-            style.spacing.interact_size.y = 32.0;
-            style.spacing.button_padding = vec2(12.0, 7.0);
-        });
         let library = Library::open(directory).map_err(|error| error.to_string());
         let mut preferences = Preferences::default();
         let mut status = None;
@@ -128,11 +94,12 @@ impl Umbra {
                 Err(error) => {
                     status = Some((
                         format!("Could not read appearance settings. {error}"),
-                        std::time::Instant::now(),
+                        Instant::now(),
                     ))
                 }
             }
         }
+        apply_style(ctx, &Palette::new(preferences.theme, preferences.glass));
         Self {
             artwork: Artwork::new(ctx),
             monitor: Monitor::new(),
@@ -150,69 +117,93 @@ impl Umbra {
         }
     }
 
-    fn sidebar(&mut self, ctx: &egui::Context) {
+    fn palette(&self) -> Palette {
+        Palette::new(self.preferences.theme, self.preferences.glass)
+    }
+
+    /* ---------- Shell ---------- */
+
+    fn sidebar(&mut self, ctx: &egui::Context, p: &Palette) {
         let narrow = ctx.content_rect().width() < 990.0;
-        let width = if narrow { 70.0 } else { 226.0 };
         SidePanel::left("navigation")
-            .exact_width(width)
+            .exact_width(if narrow { 88.0 } else { 248.0 })
             .resizable(false)
-            .frame(
-                Frame::new()
-                    .fill(Color32::from_gray(14))
-                    .inner_margin(Margin::symmetric(16, 21))
-                    .stroke(Stroke::new(1.0_f32, LINE)),
-            )
+            .show_separator_line(false)
+            .frame(Frame::new().inner_margin(Margin {
+                left: 12,
+                right: 0,
+                top: 12,
+                bottom: 12,
+            }))
             .show(ctx, |ui| {
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    ui.image((self.artwork.mark.id(), vec2(34.0, 34.0)));
-                    if !narrow {
-                        ui.label(display("umbra.", 36.0, WHITE));
-                    }
-                });
-                ui.add_space(37.0);
-                if !narrow {
-                    ui.label(
-                        RichText::new("YOUR SPACE")
-                            .monospace()
-                            .size(11.0)
-                            .color(MUTED),
-                    );
-                    ui.add_space(7.0);
-                }
-                for page in Page::ALL {
-                    let selected = page == self.page;
-                    let label = if narrow {
-                        page.glyph().to_owned()
-                    } else {
-                        format!("{}   {}", page.glyph(), page.title())
-                    };
-                    let button =
-                        Button::new(text(label, 14.0, if selected { WHITE } else { MUTED }))
-                            .corner_radius(7)
-                            .frame_when_inactive(selected)
-                            .selected(selected);
-                    let button = if narrow {
-                        button
-                    } else {
-                        button.right_text("")
-                    };
-                    let response = ui
-                        .add_sized([ui.available_width(), 38.0], button)
-                        .on_hover_text(page.title());
-                    if response.clicked() {
-                        self.page = page;
-                    }
-                }
-                ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-                    if !narrow {
-                        ui.label(text("●   Local library", 12.0, MUTED));
-                    }
-                });
+                widgets::glass(p, 22)
+                    .inner_margin(Margin::symmetric(12, 22))
+                    .show(ui, |ui| {
+                        ui.set_min_height(ui.available_height());
+                        ui.set_width(ui.available_width());
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 0.0;
+                            ui.add_space(if narrow { 10.0 } else { 12.0 });
+                            ui.image((self.artwork.mark.id(), vec2(28.0, 28.0)));
+                            if !narrow {
+                                ui.add_space(9.0);
+                                ui.label(RichText::new("umbra").font(display(29.0)).color(p.text));
+                                ui.label(RichText::new(".").font(display(29.0)).color(p.accent));
+                            }
+                        });
+                        ui.add_space(30.0);
+                        for page in Page::ALL {
+                            if nav_item(ui, p, page, page == self.page, narrow).clicked() {
+                                self.page = page;
+                            }
+                            ui.add_space(2.0);
+                        }
+                        if !narrow {
+                            ui.add_space(26.0);
+                            ui.horizontal(|ui| {
+                                ui.add_space(16.0);
+                                ui.label(
+                                    RichText::new("COMING SOON")
+                                        .font(semibold(11.0))
+                                        .extra_letter_spacing(1.0)
+                                        .color(p.faint),
+                                );
+                            });
+                            for feature in COMING_SOON {
+                                ui.add_space(6.0);
+                                ui.horizontal(|ui| {
+                                    ui.add_space(16.0);
+                                    ui.label(text(feature, 13.0, p.faint));
+                                });
+                            }
+                        }
+                        ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
+                            ui.horizontal(|ui| {
+                                ui.add_space(if narrow { 26.0 } else { 16.0 });
+                                let (dot, _) =
+                                    ui.allocate_exact_size(vec2(8.0, 8.0), Sense::hover());
+                                ui.painter().circle_filled(
+                                    dot.center(),
+                                    6.0,
+                                    p.accent.gamma_multiply(0.18),
+                                );
+                                ui.painter().circle_filled(dot.center(), 3.5, p.accent);
+                                if !narrow {
+                                    ui.add_space(4.0);
+                                    let label = if self.library.is_ok() {
+                                        "Local library"
+                                    } else {
+                                        "Library unavailable"
+                                    };
+                                    ui.label(text(label, 12.0, p.muted));
+                                }
+                            });
+                        });
+                    });
             });
     }
 
-    fn topbar(&mut self, ctx: &egui::Context) {
+    fn topbar(&mut self, ctx: &egui::Context, p: &Palette) {
         let search_id = Id::new("global-search");
         if self.adding.is_none()
             && self.removing.is_none()
@@ -221,229 +212,381 @@ impl Umbra {
         {
             ctx.memory_mut(|memory| memory.request_focus(search_id));
         }
+        let narrow = ctx.content_rect().width() < 990.0;
         TopBottomPanel::top("topbar")
-            .exact_height(64.0)
-            .frame(bar(11))
+            .exact_height(68.0)
+            .show_separator_line(false)
+            .frame(Frame::new().inner_margin(Margin {
+                left: 22,
+                right: 28,
+                top: 12,
+                bottom: 4,
+            }))
             .show(ctx, |ui| {
                 ui.horizontal_centered(|ui| {
-                    ui.label(text("Your space  /", 13.0, MUTED));
-                    ui.label(
-                        text(
-                            if self.page == Page::Home {
-                                "Overview"
+                    let focused = ctx.memory(|memory| memory.has_focus(search_id));
+                    let width = (ui.available_width() * 0.5).clamp(220.0, 440.0);
+                    Frame::new()
+                        .fill(p.glass)
+                        .stroke(Stroke::new(
+                            1.0_f32,
+                            if focused {
+                                p.accent.gamma_multiply(0.6)
                             } else {
-                                self.page.title()
+                                p.line
                             },
-                            13.0,
-                            WHITE,
-                        )
-                        .strong(),
-                    );
+                        ))
+                        .corner_radius(99)
+                        .inner_margin(Margin::symmetric(16, 0))
+                        .show(ui, |ui| {
+                            ui.set_width(width - 32.0);
+                            ui.set_height(44.0);
+                            ui.horizontal_centered(|ui| {
+                                let (icon, _) =
+                                    ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
+                                widgets::paint_icon(ui.painter(), icon, Icon::Search, p.muted);
+                                ui.add_space(4.0);
+                                let response = ui.add(
+                                    TextEdit::singleline(&mut self.search)
+                                        .id(search_id)
+                                        .frame(false)
+                                        .font(regular(14.0))
+                                        .hint_text(text("Search your library", 14.0, p.faint))
+                                        .desired_width(ui.available_width() - 28.0),
+                                );
+                                if response.changed() {
+                                    self.page = Page::Library;
+                                }
+                                let (key, _) =
+                                    ui.allocate_exact_size(vec2(20.0, 20.0), Sense::hover());
+                                ui.painter().rect(
+                                    key,
+                                    6,
+                                    Color32::from_white_alpha(10),
+                                    Stroke::new(1.0_f32, p.line),
+                                    StrokeKind::Inside,
+                                );
+                                ui.painter().text(
+                                    key.center(),
+                                    Align2::CENTER_CENTER,
+                                    "/",
+                                    regular(11.0),
+                                    p.faint,
+                                );
+                            });
+                        });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui
-                            .add_sized(
-                                [260.0, 34.0],
-                                TextEdit::singleline(&mut self.search)
-                                    .id(search_id)
-                                    .hint_text("Search your library   /"),
-                            )
-                            .on_hover_text("Search by game name or platform")
-                            .changed()
-                        {
-                            self.page = Page::Library;
-                        }
-                    });
-                });
-            });
-        TopBottomPanel::bottom("footer")
-            .exact_height(40.0)
-            .frame(bar(7))
-            .show(ctx, |ui| {
-                ui.horizontal_centered(|ui| {
-                    if let Some((message, _)) = &self.status {
-                        ui.add(Label::new(text(message, 13.0, WHITE)).truncate());
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.label(
-                            RichText::new(concat!("UMBRA  /  ", env!("CARGO_PKG_VERSION")))
-                                .monospace()
-                                .size(11.0)
-                                .color(MUTED),
-                        );
+                        self.add_button(ui, p, if narrow { "" } else { "Add game" }, Size::Normal);
                     });
                 });
             });
     }
 
-    fn home(&mut self, ui: &mut Ui) {
-        let (rect, _) =
-            ui.allocate_exact_size(vec2(ui.available_width(), 372.0), egui::Sense::hover());
+    fn toast(&self, ctx: &egui::Context, p: &Palette) {
+        let Some((message, _)) = &self.status else {
+            return;
+        };
+        egui::Area::new(Id::new("toast"))
+            .anchor(Align2::CENTER_BOTTOM, vec2(0.0, -24.0))
+            .order(egui::Order::Foreground)
+            .interactable(false)
+            .show(ctx, |ui| {
+                Frame::new()
+                    .fill(p.glass_strong)
+                    .stroke(Stroke::new(1.0_f32, p.line))
+                    .corner_radius(99)
+                    .inner_margin(Margin::symmetric(22, 12))
+                    .show(ui, |ui| {
+                        ui.set_max_width(520.0);
+                        ui.label(text(message, 14.0, p.text));
+                    });
+            });
+    }
+
+    /* ---------- Home ---------- */
+
+    fn home(&mut self, ui: &mut Ui, p: &Palette) {
+        let mut recent = self.games().to_vec();
+        recent.sort_by_key(|game| Reverse(game.last_played.unwrap_or(game.added_at)));
+        let featured = recent.first().cloned();
+        let width = ui.available_width();
+        let hero_height = if featured.is_some() { 320.0 } else { 372.0 };
+        let (rect, _) = ui.allocate_exact_size(vec2(width, hero_height), Sense::hover());
+        let painter = ui.painter();
         if self.preferences.background_effects {
-            artwork::paint(ui.painter(), &self.artwork.hero, rect, 16);
+            artwork::paint_fill(painter, &self.artwork.hero, rect, 26);
         } else {
-            ui.painter().rect_filled(rect, 16, Color32::from_gray(18));
+            painter.rect_filled(rect, 26, p.glass);
         }
-        ui.painter().rect_stroke(
-            rect,
-            16,
-            Stroke::new(1.0_f32, Color32::from_gray(56)),
-            egui::StrokeKind::Inside,
+        painter.rect_stroke(rect, 26, Stroke::new(1.0_f32, p.line), StrokeKind::Inside);
+        let show_cover = featured.is_some() && width > 900.0;
+        let cover_rect = Rect::from_min_size(
+            pos2(rect.max.x - 52.0 - 300.0, rect.center().y - 92.0),
+            vec2(300.0, 184.0),
         );
-        let inner = rect.shrink2(vec2(42.0, 38.0));
+        if let (true, Some(game)) = (show_cover, &featured) {
+            for spread in [26.0, 20.0, 14.0, 8.0, 3.0] {
+                painter.rect_filled(
+                    cover_rect.translate(vec2(0.0, 10.0)).expand(spread),
+                    (18.0 + spread) as u8,
+                    Color32::from_rgba_premultiplied(0, 0, 0, 22),
+                );
+            }
+            artwork::paint_fill(painter, self.artwork.cover(game.art), cover_rect, 18);
+            painter.rect_stroke(
+                cover_rect,
+                18,
+                Stroke::new(1.0_f32, Color32::from_white_alpha(36)),
+                StrokeKind::Inside,
+            );
+        }
+        let right = if show_cover {
+            cover_rect.min.x - 32.0
+        } else {
+            rect.max.x - 48.0
+        };
+        let inner = Rect::from_min_max(rect.min + vec2(48.0, 42.0), pos2(right, rect.max.y - 36.0));
         let mut hero = ui.new_child(
             UiBuilder::new()
                 .max_rect(inner)
                 .layout(Layout::top_down(Align::Min)),
         );
-        hero.label(
-            RichText::new("●  WELCOME TO UMBRA")
-                .monospace()
-                .size(12.0)
-                .color(MUTED),
-        );
-        hero.add_space(10.0);
-        let title_size = if rect.width() > 900.0 { 65.0 } else { 53.0 };
-        hero.label(display("Your games.", title_size, WHITE));
-        hero.label(display("Your space.", title_size, Color32::from_gray(182)));
-        hero.add_space(7.0);
-        hero.label(text(
-            "Bring your PC games together in one library.\nPick up wherever you left off.",
-            15.0,
-            Color32::from_gray(204),
-        ));
-        hero.add_space(17.0);
-        let last_played = self
-            .games()
-            .iter()
-            .filter(|game| game.last_played.is_some())
-            .max_by_key(|game| game.last_played)
-            .cloned();
-        hero.horizontal(|ui| {
-            if let Some(game) = last_played {
-                if ui
-                    .add(primary("▶  Play again"))
-                    .on_hover_text(&game.title)
+        match featured {
+            None => {
+                hero.label(eyebrow("WELCOME TO UMBRA", p));
+                hero.add_space(10.0);
+                let size = if width > 900.0 { 56.0 } else { 46.0 };
+                hero.label(
+                    RichText::new("Your games.")
+                        .font(display(size))
+                        .color(p.text),
+                );
+                hero.label(
+                    RichText::new("Your space.")
+                        .font(display(size))
+                        .color(Color32::from_gray(160)),
+                );
+                hero.add_space(10.0);
+                hero.label(text(
+                    "All your PC games in one quiet place. Add one to get started.",
+                    15.0,
+                    Color32::from_gray(205),
+                ));
+                hero.add_space(20.0);
+                hero.horizontal(|ui| {
+                    self.add_button(ui, p, "Add your first game", Size::Large);
+                    ui.add_space(14.0);
+                    for (number, label) in
+                        [(1, "Add a game"), (2, "Pick its .exe"), (3, "Hit play")]
+                    {
+                        step(ui, p, number, label);
+                    }
+                });
+            }
+            Some(game) => {
+                let played = game.last_played.is_some();
+                hero.label(eyebrow(
+                    if played {
+                        "CONTINUE PLAYING"
+                    } else {
+                        "READY TO PLAY"
+                    },
+                    p,
+                ));
+                hero.add_space(12.0);
+                hero.add(
+                    Label::new(RichText::new(&game.title).font(display(54.0)).color(p.text))
+                        .truncate(),
+                );
+                hero.add_space(6.0);
+                let detail = match game.last_played {
+                    Some(time) => format!(
+                        "{}  ·  Last played {}",
+                        game.platform.label(),
+                        time_ago(time)
+                    ),
+                    None => format!("{}  ·  Added to your library", game.platform.label()),
+                };
+                hero.label(text(detail, 15.0, Color32::from_gray(205)));
+                hero.add_space(26.0);
+                hero.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 10.0;
+                    if widgets::pill(
+                        ui,
+                        p,
+                        "Play",
+                        Some(Icon::Play),
+                        Kind::Primary,
+                        Size::Large,
+                        Some(120.0),
+                    )
                     .clicked()
-                {
-                    self.handle_game(GameAction::Play, &game);
-                }
-            } else {
-                self.add_button(ui);
+                    {
+                        self.handle_game(GameAction::Play, &game);
+                    }
+                    if widgets::pill(ui, p, "Open library", None, Kind::Ghost, Size::Large, None)
+                        .clicked()
+                    {
+                        self.page = Page::Library;
+                    }
+                });
             }
-            if ui.add(secondary("Open library")).clicked() {
-                self.page = Page::Library;
-            }
-        });
-        ui.add_space(21.0);
-        let mut recent = self.games().to_vec();
-        recent.sort_by_key(|game| Reverse(game.last_played.unwrap_or(game.added_at)));
-        recent.truncate(3);
-        let wide = ui.available_width() >= 900.0;
-        if wide {
-            let width = ui.available_width();
+        }
+        ui.add_space(28.0);
+
+        if recent.is_empty() {
+            ui.columns(2, |columns| {
+                self.favourites_panel(&mut columns[0], p);
+                self.system_glance(&mut columns[1], p);
+            });
+            return;
+        }
+        let shown: Vec<Game> = if recent.len() > 1 {
+            recent.iter().skip(1).take(6).cloned().collect()
+        } else {
+            recent.clone()
+        };
+        let any_played = recent.iter().any(|game| game.last_played.is_some());
+        if width >= 980.0 {
+            let side = 330.0;
             ui.horizontal_top(|ui| {
                 ui.allocate_ui_with_layout(
-                    vec2(width * 0.70 - 12.0, 1.0),
+                    vec2(width - side - 22.0, 1.0),
                     Layout::top_down(Align::Min),
-                    |ui| {
-                        self.recent(ui, &recent);
-                    },
+                    |ui| self.recent_section(ui, p, &shown, recent.len(), any_played),
                 );
-                ui.add_space(9.0);
-                ui.allocate_ui_with_layout(
-                    vec2(width * 0.30 - 9.0, 1.0),
-                    Layout::top_down(Align::Min),
-                    |ui| self.quick_access(ui),
-                );
+                ui.add_space(22.0);
+                ui.allocate_ui_with_layout(vec2(side, 1.0), Layout::top_down(Align::Min), |ui| {
+                    self.favourites_panel(ui, p);
+                    ui.add_space(16.0);
+                    self.system_glance(ui, p);
+                });
             });
         } else {
-            self.recent(ui, &recent);
-            ui.add_space(15.0);
-            self.quick_access(ui);
+            self.recent_section(ui, p, &shown, recent.len(), any_played);
+            ui.add_space(18.0);
+            ui.columns(2, |columns| {
+                self.favourites_panel(&mut columns[0], p);
+                self.system_glance(&mut columns[1], p);
+            });
         }
     }
 
-    fn recent(&mut self, ui: &mut Ui, recent: &[Game]) {
+    fn recent_section(
+        &mut self,
+        ui: &mut Ui,
+        p: &Palette,
+        games: &[Game],
+        total: usize,
+        any_played: bool,
+    ) {
         ui.horizontal(|ui| {
-            ui.label(
-                text(
-                    if recent.is_empty() {
-                        "My library"
-                    } else {
-                        "Recent games"
-                    },
-                    23.0,
-                    WHITE,
-                )
-                .strong(),
-            );
+            ui.label(strong(
+                if any_played {
+                    "Recently played"
+                } else {
+                    "Your games"
+                },
+                19.0,
+                p.text,
+            ));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.add(secondary("View library  →")).clicked() {
+                if widgets::text_link(ui, p, &format!("See all {total}")).clicked() {
                     self.page = Page::Library;
                 }
             });
         });
-        ui.add_space(8.0);
-        self.game_grid(ui, recent, false, false);
-    }
-
-    fn quick_access(&mut self, ui: &mut Ui) {
-        ui.label(text("Quick access", 23.0, WHITE).strong());
-        ui.add_space(9.0);
-        panel().show(ui, |ui| {
-            if ui
-                .add_sized([ui.available_width(), 33.0], secondary("System monitor  →"))
-                .clicked()
-            {
-                self.page = Page::Monitor;
-            }
-            if ui
-                .add_sized(
-                    [ui.available_width(), 33.0],
-                    secondary("Appearance settings  →"),
-                )
-                .clicked()
-            {
-                self.page = Page::Settings;
-            }
-        });
-    }
-
-    fn library_page(&mut self, ui: &mut Ui) {
-        ui.horizontal(|ui| {
-            ui.label(text("My Library", 47.0, WHITE).strong());
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                self.add_button(ui)
-            });
-        });
-        ui.label(text(
-            "Find and organize the games you’ve added.",
-            15.0,
-            MUTED,
-        ));
-        ui.add_space(19.0);
-        ui.horizontal_wrapped(|ui| {
-            ComboBox::from_id_salt("platform-filter")
-                .selected_text(self.platform.map_or("All platforms", Platform::label))
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.platform, None, "All platforms");
-                    for platform in Platform::ALL {
-                        ui.selectable_value(&mut self.platform, Some(platform), platform.label());
-                    }
-                });
-            ComboBox::from_id_salt("sort-games")
-                .selected_text(if self.sort_by_title {
-                    "Title A–Z"
-                } else {
-                    "Most recent"
-                })
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut self.sort_by_title, false, "Most recent");
-                    ui.selectable_value(&mut self.sort_by_title, true, "Title A–Z");
-                });
-            ui.toggle_value(&mut self.favorites_only, "★  Favorites");
-        });
         ui.add_space(12.0);
+        self.game_grid(ui, p, games, false, false, Some(1));
+    }
+
+    fn favourites_panel(&mut self, ui: &mut Ui, p: &Palette) {
+        let favourites: Vec<Game> = self
+            .games()
+            .iter()
+            .filter(|game| game.favorite)
+            .take(5)
+            .cloned()
+            .collect();
+        let mut play = None;
+        widgets::glass(p, 20).show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.label(strong("Favourites", 17.0, p.text));
+            ui.add_space(8.0);
+            if favourites.is_empty() {
+                ui.label(text("Star a game to pin it here.", 13.0, p.muted));
+            }
+            for (index, game) in favourites.iter().enumerate() {
+                let (row, _) =
+                    ui.allocate_exact_size(vec2(ui.available_width(), 42.0), Sense::hover());
+                if index > 0 {
+                    ui.painter()
+                        .hline(row.x_range(), row.top(), Stroke::new(1.0_f32, p.line));
+                }
+                let button = Rect::from_center_size(
+                    pos2(row.right() - 16.0, row.center().y),
+                    vec2(32.0, 32.0),
+                );
+                let galley = truncated(ui, &game.title, regular(14.0), p.text, row.width() - 48.0);
+                ui.painter().galley(
+                    pos2(row.left(), row.center().y - galley.size().y / 2.0),
+                    galley,
+                    p.text,
+                );
+                let response = ui
+                    .interact(button, ui.id().with(("play", &game.id)), Sense::click())
+                    .on_hover_text(format!("Play {}", game.title))
+                    .on_hover_cursor(CursorIcon::PointingHand);
+                widgets::paint_icon_button(
+                    ui,
+                    p,
+                    button,
+                    &response,
+                    Icon::Play,
+                    p.text,
+                    Color32::from_white_alpha(16),
+                );
+                if response.clicked() {
+                    play = Some(game.clone());
+                }
+            }
+        });
+        if let Some(game) = play {
+            self.handle_game(GameAction::Play, &game);
+        }
+    }
+
+    fn system_glance(&mut self, ui: &mut Ui, p: &Palette) {
+        let (sample, refresh_in) = self.monitor.sample();
+        ui.ctx().request_repaint_after(refresh_in);
+        let used = sample.memory_total.saturating_sub(sample.memory_available);
+        let memory = fraction(used, sample.memory_total);
+        let cpu = sample.cpu_percent;
+        let memory_label = format!("{} / {}", gib(used), gib(sample.memory_total));
+        let mut open = false;
+        widgets::glass(p, 20).show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(strong("System", 17.0, p.text));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    open = widgets::text_link(ui, p, "Details").clicked();
+                });
+            });
+            ui.add_space(10.0);
+            split_row(ui, p, "CPU", &format!("{cpu:.0}%"));
+            widgets::meter(ui, p, cpu / 100.0);
+            ui.add_space(12.0);
+            split_row(ui, p, "Memory", &memory_label);
+            widgets::meter(ui, p, memory);
+        });
+        if open {
+            self.page = Page::System;
+        }
+    }
+
+    /* ---------- Library ---------- */
+
+    fn library_page(&mut self, ui: &mut Ui, p: &Palette) {
         let query = self.search.trim().to_lowercase();
         let mut games: Vec<Game> = self
             .games()
@@ -464,169 +607,311 @@ impl Umbra {
         } else {
             games.sort_by_key(|game| Reverse(game.last_played.unwrap_or(game.added_at)));
         }
-        self.game_grid(
+        let total = self.games().len();
+        heading(
             ui,
-            &games,
-            !query.is_empty() || self.platform.is_some() || self.favorites_only,
-            true,
+            p,
+            "Library",
+            &format!(
+                "{} of {} game{}",
+                games.len(),
+                total,
+                if total == 1 { "" } else { "s" }
+            ),
         );
-    }
-
-    fn game_grid(&mut self, ui: &mut Ui, games: &[Game], filtered: bool, removable: bool) {
-        if let Err(error) = &self.library {
-            empty(ui, "Library unavailable", error);
-        } else if games.is_empty() && filtered {
-            empty(
-                ui,
-                "No matching games",
-                "Try a different search or clear your filters.",
-            );
-        } else if games.is_empty() {
-            panel().show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.label(text("Your library is empty", 16.0, WHITE).strong());
-                        ui.label(text(
-                            "Add a game to start building your collection.",
-                            13.0,
-                            MUTED,
-                        ));
-                    });
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        self.add_button(ui)
-                    });
-                });
-            });
-        } else {
-            let columns = ((ui.available_width() + 12.0) / 205.0)
-                .floor()
-                .clamp(1.0, 5.0) as usize;
-            let gap = ui.spacing().item_spacing.x;
-            let width =
-                ((ui.available_width() - gap * (columns - 1) as f32) / columns as f32).floor();
-            for row in games.chunks(columns) {
-                ui.horizontal_top(|ui| {
-                    for game in row {
-                        ui.push_id(&game.id, |ui| {
-                            ui.allocate_ui_with_layout(
-                                vec2(width, 1.0),
-                                Layout::top_down(Align::Min),
-                                |ui| {
-                                    if let Some(action) =
-                                        game_card(ui, game, &self.artwork, removable)
-                                    {
-                                        self.handle_game(action, game);
-                                    }
-                                },
-                            );
-                        });
-                    }
-                });
-                ui.add_space(7.0);
-            }
-        }
-    }
-
-    fn system_page(&mut self, ui: &mut Ui, ram_only: bool) {
-        if ram_only {
-            heading(
-                ui,
-                Page::Ram.title(),
-                "See how much physical memory is in use and available.",
-            );
-        } else {
-            heading(
-                ui,
-                Page::Monitor.title(),
-                "View live CPU usage, memory, and system uptime.",
-            );
-        }
-        let (sample, refresh_in) = self.monitor.sample();
-        ui.ctx().request_repaint_after(refresh_in);
-        let used = sample.memory_total.saturating_sub(sample.memory_available);
-        let percent = if sample.memory_total > 0 {
-            used as f32 / sample.memory_total as f32
-        } else {
-            0.0
-        };
-        ui.columns(if ram_only { 2 } else { 3 }, |columns| {
-            let index = usize::from(!ram_only);
-            if !ram_only {
-                metric(
-                    &mut columns[0],
-                    "CPU usage",
-                    &format!("{:.0}%", sample.cpu_percent),
-                    sample.cpu_name,
-                    None,
-                );
-            }
-            metric(
-                &mut columns[index],
-                "Memory in use",
-                &gib(used),
-                &format!("of {} total", gib(sample.memory_total)),
-                Some(percent),
-            );
-            if ram_only {
-                metric(
-                    &mut columns[1],
-                    "Available memory",
-                    &gib(sample.memory_available),
-                    "Physical RAM",
-                    None,
-                );
-            } else {
-                metric(
-                    &mut columns[2],
-                    "Uptime",
-                    &format!("{}h {}m", sample.uptime / 3600, sample.uptime / 60 % 60),
-                    "Since system startup",
-                    None,
-                );
-            }
-        });
-    }
-
-    fn settings(&mut self, ui: &mut Ui) {
-        heading(ui, "Settings", "Customize how Umbra looks on this device.");
-        panel().show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.vertical(|ui| {
-                    ui.label(text("Background effects", 18.0, WHITE).strong());
-                    ui.label(text("Show the soft grayscale waves.", 13.0, MUTED));
-                });
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let mut next = self.preferences;
-                    if ui
-                        .checkbox(&mut next.background_effects, "Show waves")
-                        .changed()
+        let owned: Vec<Platform> = Platform::ALL
+            .into_iter()
+            .filter(|platform| self.games().iter().any(|game| game.platform == *platform))
+            .collect();
+        ui.horizontal(|ui| {
+            let segment_width = 150.0;
+            ui.allocate_ui_with_layout(
+                vec2(ui.available_width() - segment_width - 16.0, 40.0),
+                Layout::left_to_right(Align::Center).with_main_wrap(true),
+                |ui| {
+                    ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+                    if widgets::chip(
+                        ui,
+                        p,
+                        "All",
+                        None,
+                        self.platform.is_none() && !self.favorites_only,
+                    )
+                    .clicked()
                     {
-                        let result =
-                            self.library
-                                .as_ref()
-                                .map_err(String::clone)
-                                .and_then(|library| {
-                                    library
-                                        .save_preferences(next)
-                                        .map_err(|error| error.to_string())
-                                });
-                        match result {
-                            Ok(()) => self.preferences = next,
-                            Err(error) => {
-                                self.notify(format!("Could not save appearance settings. {error}"))
+                        self.platform = None;
+                        self.favorites_only = false;
+                    }
+                    if widgets::chip(ui, p, "Favourites", Some(Icon::Star), self.favorites_only)
+                        .clicked()
+                    {
+                        self.favorites_only = !self.favorites_only;
+                    }
+                    if owned.len() > 1 {
+                        for platform in &owned {
+                            let selected = self.platform == Some(*platform);
+                            if widgets::chip(ui, p, platform.label(), None, selected).clicked() {
+                                self.platform = if selected { None } else { Some(*platform) };
                             }
                         }
                     }
-                });
+                },
+            );
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                widgets::segmented(
+                    ui,
+                    p,
+                    &mut self.sort_by_title,
+                    &[(false, "Recent"), (true, "A–Z")],
+                );
             });
         });
+        ui.add_space(18.0);
+        let filtered = !query.is_empty() || self.platform.is_some() || self.favorites_only;
+        self.game_grid(ui, p, &games, filtered, true, None);
     }
 
-    fn add_button(&mut self, ui: &mut Ui) {
-        if ui
-            .add_enabled(self.library.is_ok(), primary("+  Add game"))
-            .clicked()
-        {
+    fn game_grid(
+        &mut self,
+        ui: &mut Ui,
+        p: &Palette,
+        games: &[Game],
+        filtered: bool,
+        removable: bool,
+        rows: Option<usize>,
+    ) {
+        if let Err(error) = &self.library {
+            let error = error.clone();
+            empty_state(ui, p, "Library unavailable", &error, None);
+        } else if games.is_empty() && filtered {
+            if empty_state(
+                ui,
+                p,
+                "No matching games",
+                "Try a different search or clear your filters.",
+                Some("Clear filters"),
+            ) {
+                self.search.clear();
+                self.platform = None;
+                self.favorites_only = false;
+            }
+        } else if games.is_empty() {
+            if empty_state(
+                ui,
+                p,
+                "Your library is empty",
+                "Add a game and it will show up here, ready to launch.",
+                Some("Add your first game"),
+            ) {
+                self.open_add_dialog();
+            }
+        } else {
+            let gap = 16.0;
+            let available = ui.available_width();
+            let columns = ((available + gap) / (214.0 + gap)).floor().clamp(1.0, 6.0) as usize;
+            let width = ((available - gap * (columns - 1) as f32) / columns as f32).floor();
+            let limit = rows.map_or(games.len(), |rows| rows * columns);
+            for row in games[..limit.min(games.len())].chunks(columns) {
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = gap;
+                    for game in row {
+                        ui.push_id(&game.id, |ui| {
+                            let action = ui
+                                .allocate_ui_with_layout(
+                                    vec2(width, 1.0),
+                                    Layout::top_down(Align::Min),
+                                    |ui| game_card(ui, p, &self.artwork, game, width, removable),
+                                )
+                                .inner;
+                            if let Some(action) = action {
+                                self.handle_game(action, game);
+                            }
+                        });
+                    }
+                });
+                ui.add_space(gap);
+            }
+        }
+    }
+
+    /* ---------- System ---------- */
+
+    fn system_page(&mut self, ui: &mut Ui, p: &Palette) {
+        heading(
+            ui,
+            p,
+            "System",
+            "Live CPU and memory usage, refreshed every couple of seconds.",
+        );
+        let (sample, refresh_in) = self.monitor.sample();
+        ui.ctx().request_repaint_after(refresh_in);
+        let used = sample.memory_total.saturating_sub(sample.memory_available);
+        let memory = fraction(used, sample.memory_total);
+        let metrics = [
+            (
+                "CPU",
+                format!("{:.0}%", sample.cpu_percent),
+                sample.cpu_name.to_owned(),
+                Some(sample.cpu_percent / 100.0),
+            ),
+            (
+                "Memory in use",
+                gib(used),
+                format!("{:.0}% of {}", memory * 100.0, gib(sample.memory_total)),
+                Some(memory),
+            ),
+            (
+                "Available memory",
+                gib(sample.memory_available),
+                "Free for games and apps".to_owned(),
+                None,
+            ),
+            (
+                "Uptime",
+                format!("{}h {}m", sample.uptime / 3600, sample.uptime / 60 % 60),
+                "Since your PC last started".to_owned(),
+                None,
+            ),
+        ];
+        let columns = if ui.available_width() >= 1000.0 { 4 } else { 2 };
+        for row in metrics.chunks(columns) {
+            ui.columns(columns, |cells| {
+                for (cell, (label, value, detail, progress)) in cells.iter_mut().zip(row) {
+                    metric(cell, p, label, value, detail, *progress);
+                }
+            });
+            ui.add_space(16.0);
+        }
+    }
+
+    /* ---------- Settings ---------- */
+
+    fn settings(&mut self, ui: &mut Ui, p: &Palette) {
+        heading(
+            ui,
+            p,
+            "Settings",
+            "Make Umbra look the way you like. Changes save automatically.",
+        );
+        let mut next = self.preferences;
+        let width = ui.available_width().min(960.0);
+        section(ui, p, width, |ui| {
+            ui.label(strong("Colour theme", 18.0, p.text));
+            ui.label(text(
+                "Sets the colour of buttons, highlights and the active page.",
+                13.0,
+                p.muted,
+            ));
+            ui.add_space(16.0);
+            let gap = 12.0;
+            let available = ui.available_width();
+            let columns = ((available + gap) / (150.0 + gap)).floor().clamp(2.0, 8.0) as usize;
+            let tile = (available - gap * (columns - 1) as f32) / columns as f32;
+            for row in Theme::ALL.chunks(columns) {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = gap;
+                    for theme in row {
+                        if theme_tile(ui, p, *theme, tile, next.theme == *theme).clicked() {
+                            next.theme = *theme;
+                        }
+                    }
+                });
+                ui.add_space(gap);
+            }
+        });
+        ui.add_space(16.0);
+        section(ui, p, width, |ui| {
+            ui.label(strong("Appearance", 18.0, p.text));
+            ui.add_space(4.0);
+            setting_row(
+                ui,
+                p,
+                "Panel transparency",
+                "How much of the background shows through panels.",
+                |ui| {
+                    let options = Glass::ALL.map(|glass| (glass, glass.label()));
+                    widgets::segmented(ui, p, &mut next.glass, &options);
+                },
+            );
+            divider(ui, p);
+            setting_row(
+                ui,
+                p,
+                "Background effects",
+                "The soft flowing waves behind everything.",
+                |ui| {
+                    widgets::switch(ui, p, &mut next.background_effects);
+                },
+            );
+        });
+        ui.add_space(16.0);
+        section(ui, p, width, |ui| {
+            ui.label(strong("About", 18.0, p.text));
+            ui.add_space(4.0);
+            setting_row(
+                ui,
+                p,
+                concat!("Umbra ", env!("CARGO_PKG_VERSION")),
+                "Your library and settings are saved on this PC.",
+                |ui| {
+                    if widgets::pill(
+                        ui,
+                        p,
+                        "Reset appearance",
+                        None,
+                        Kind::Ghost,
+                        Size::Normal,
+                        None,
+                    )
+                    .clicked()
+                    {
+                        next = Preferences::default();
+                    }
+                },
+            );
+        });
+        if next != self.preferences {
+            self.save_preferences(ui.ctx(), next);
+        }
+    }
+
+    fn save_preferences(&mut self, ctx: &egui::Context, next: Preferences) {
+        let result = self
+            .library
+            .as_ref()
+            .map_err(String::clone)
+            .and_then(|library| {
+                library
+                    .save_preferences(next)
+                    .map_err(|error| error.to_string())
+            });
+        match result {
+            Ok(()) => {
+                self.preferences = next;
+                apply_style(ctx, &self.palette());
+            }
+            Err(error) => self.notify(format!("Could not save appearance settings. {error}")),
+        }
+    }
+
+    /* ---------- Dialogs ---------- */
+
+    fn add_button(&mut self, ui: &mut Ui, p: &Palette, label: &str, size: Size) {
+        let enabled = self.library.is_ok();
+        let clicked = ui
+            .add_enabled_ui(enabled, |ui| {
+                widgets::pill(ui, p, label, Some(Icon::Plus), Kind::Primary, size, None)
+            })
+            .inner
+            .on_hover_text("Add a game to your library")
+            .clicked();
+        if clicked {
+            self.open_add_dialog();
+        }
+    }
+
+    fn open_add_dialog(&mut self) {
+        if self.library.is_ok() {
             self.adding = Some(AddGame {
                 needs_focus: true,
                 ..Default::default()
@@ -634,86 +919,142 @@ impl Umbra {
         }
     }
 
-    fn dialogs(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
+    fn dialogs(&mut self, ctx: &egui::Context, frame: &eframe::Frame, p: &Palette) {
+        let modal_frame = Frame::new()
+            .fill(Color32::from_rgba_unmultiplied(20, 20, 23, 244))
+            .stroke(Stroke::new(1.0_f32, Color32::from_white_alpha(30)))
+            .corner_radius(26)
+            .inner_margin(Margin::same(26));
+        let backdrop = Color32::from_rgba_premultiplied(0, 0, 0, 150);
         if let Some(mut form) = self.adding.take() {
             let mut close = false;
             let mut submit = false;
-            let modal = egui::Modal::new(Id::new("add-game-dialog")).show(ctx, |ui| {
-                ui.set_min_width(360.0);
-                ui.heading("Add a game");
-                ui.add_space(12.0);
-                ui.label("Game name");
-                let name = ui.add(
-                    TextEdit::singleline(&mut form.title)
-                        .char_limit(100)
-                        .desired_width(344.0)
-                        .hint_text("Enter a title"),
-                );
-                if form.needs_focus {
-                    name.request_focus();
-                    form.needs_focus = false;
-                }
-                ui.add_space(6.0);
-                ui.label("Platform");
-                ComboBox::from_id_salt("add-platform")
-                    .selected_text(form.platform.label())
-                    .show_ui(ui, |ui| {
-                        for platform in Platform::ALL {
-                            ui.selectable_value(&mut form.platform, platform, platform.label());
-                        }
-                    });
-                ui.add_space(6.0);
-                ui.label("Game executable");
-                let name = form
-                    .executable
-                    .as_deref()
-                    .and_then(|path| path.file_name())
-                    .map(|file| file.to_string_lossy());
-                if ui
-                    .add(secondary(
-                        name.as_deref().unwrap_or("Choose a Windows .exe file…"),
-                    ))
-                    .clicked()
-                    && let Some(path) = rfd::FileDialog::new()
-                        .set_parent(frame)
-                        .set_title("Add a game to Umbra")
-                        .add_filter("Windows executables", &["exe"])
-                        .pick_file()
-                {
-                    form.executable = Some(path);
-                    form.error = None;
-                }
-                ui.add_space(6.0);
-                ui.label("Cover style");
-                ComboBox::from_id_salt("add-cover")
-                    .selected_text(form.cover.label())
-                    .show_ui(ui, |ui| {
-                        for cover in Cover::ALL {
-                            ui.selectable_value(&mut form.cover, cover, cover.label());
-                        }
-                    });
-                if let Some(error) = &form.error {
-                    ui.label(text(error, 13.0, WHITE));
-                }
-                ui.add_space(13.0);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    submit = ui.add(primary("Add to library")).clicked();
-                    close = ui.add(secondary("Cancel")).clicked();
-                });
-            });
-            if submit {
-                let result =
-                    self.library
-                        .as_mut()
-                        .map_err(|error| error.to_owned())
-                        .and_then(|library| {
-                            let executable = form.executable.clone().ok_or_else(|| {
-                                "Choose your game’s executable first.".to_string()
-                            })?;
-                            library
-                                .add(&form.title, form.platform, form.cover, executable)
-                                .map_err(|error| error.to_string())
+            let modal = egui::Modal::new(Id::new("add-game-dialog"))
+                .frame(modal_frame)
+                .backdrop_color(backdrop)
+                .show(ctx, |ui| {
+                    ui.set_width(DIALOG_WIDTH);
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("Add a game").font(display(26.0)).color(p.text));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            close = widgets::icon_button(ui, p, Icon::Close, 36.0, p.text, Color32::from_white_alpha(16))
+                                .on_hover_text("Close")
+                                .clicked();
                         });
+                    });
+                    ui.add(Label::new(text(
+                        "Name it, point Umbra at the .exe you normally start it with, and pick a cover.",
+                        13.5,
+                        p.muted,
+                    )));
+                    field_label(ui, p, "Game name");
+                    let name = input_frame(p, false)
+                        .show(ui, |ui| {
+                            ui.add(
+                                TextEdit::singleline(&mut form.title)
+                                    .frame(false)
+                                    .char_limit(100)
+                                    .font(regular(14.5))
+                                    .desired_width(f32::INFINITY)
+                                    .hint_text(text("e.g. Hollow Peaks", 14.5, p.faint)),
+                            )
+                        })
+                        .inner;
+                    if form.needs_focus {
+                        name.request_focus();
+                        form.needs_focus = false;
+                    }
+                    field_label(ui, p, "Platform");
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+                        for platform in Platform::ALL {
+                            if widgets::chip(ui, p, platform.label(), None, form.platform == platform).clicked() {
+                                form.platform = platform;
+                            }
+                        }
+                    });
+                    field_label(ui, p, "Game executable");
+                    let chosen = form
+                        .executable
+                        .as_deref()
+                        .and_then(|path| path.file_name())
+                        .map(|file| file.to_string_lossy().into_owned());
+                    let mut browse = false;
+                    input_frame(p, chosen.is_some())
+                        .inner_margin(Margin { left: 14, right: 6, top: 6, bottom: 6 })
+                        .show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                let (icon, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
+                                widgets::paint_icon(ui.painter(), icon, Icon::Folder, p.muted);
+                                ui.add_space(4.0);
+                                let label = chosen.as_deref().unwrap_or("Choose an .exe file");
+                                let color = if chosen.is_some() { p.text } else { p.muted };
+                                let (slot, _) = ui.allocate_exact_size(
+                                    vec2(ui.available_width() - 90.0, 32.0),
+                                    Sense::hover(),
+                                );
+                                let galley = truncated(ui, label, regular(14.0), color, slot.width());
+                                ui.painter().galley(
+                                    pos2(slot.left(), slot.center().y - galley.size().y / 2.0),
+                                    galley,
+                                    color,
+                                );
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    browse = widgets::pill(ui, p, "Browse", None, Kind::Ghost, Size::Small, None).clicked();
+                                });
+                            });
+                        });
+                    ui.add_space(4.0);
+                    ui.label(text("The file you double-click to start the game.", 12.0, p.faint));
+                    if browse
+                        && let Some(path) = rfd::FileDialog::new()
+                            .set_parent(frame)
+                            .set_title("Add a game to Umbra")
+                            .add_filter("Windows executables", &["exe"])
+                            .pick_file()
+                    {
+                        form.executable = Some(path);
+                        form.error = None;
+                    }
+                    field_label(ui, p, "Cover");
+                    ui.horizontal(|ui| {
+                        let gap = 10.0;
+                        ui.spacing_mut().item_spacing.x = gap;
+                        let width = (DIALOG_WIDTH - gap * 3.0) / 4.0;
+                        for cover in Cover::ALL {
+                            if cover_choice(ui, p, &self.artwork, cover, width, form.cover == cover).clicked() {
+                                form.cover = cover;
+                            }
+                        }
+                    });
+                    if let Some(error) = &form.error {
+                        ui.add_space(10.0);
+                        ui.label(text(error, 13.0, Color32::from_rgb(255, 170, 170)));
+                    }
+                    ui.add_space(20.0);
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = 10.0;
+                        submit = widgets::pill(ui, p, "Add to library", None, Kind::Primary, Size::Normal, None).clicked();
+                        close |= widgets::pill(ui, p, "Cancel", None, Kind::Ghost, Size::Normal, None).clicked();
+                    });
+                });
+            if submit {
+                let result = self
+                    .library
+                    .as_mut()
+                    .map_err(|error| error.to_owned())
+                    .and_then(|library| {
+                        if form.title.trim().is_empty() {
+                            return Err("Give the game a name.".to_string());
+                        }
+                        let executable = form
+                            .executable
+                            .clone()
+                            .ok_or_else(|| "Choose the game’s .exe file first.".to_string())?;
+                        library
+                            .add(&form.title, form.platform, form.cover, executable)
+                            .map_err(|error| error.to_string())
+                    });
                 match result {
                     Ok(()) => {
                         self.page = Page::Library;
@@ -733,20 +1074,29 @@ impl Umbra {
         if let Some(game) = self.removing.take() {
             let mut confirm = false;
             let mut cancel = false;
-            let modal = egui::Modal::new(Id::new("remove-game-dialog")).show(ctx, |ui| {
-                ui.set_min_width(290.0);
-                ui.heading("Remove game?");
-                ui.label(format!("Remove {} from your Umbra library?", game.title));
-                ui.add_space(12.0);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    confirm = ui.add(primary("Remove")).clicked();
-                    cancel = ui.add(secondary("Cancel")).clicked();
+            let modal = egui::Modal::new(Id::new("remove-game-dialog"))
+                .frame(modal_frame)
+                .backdrop_color(backdrop)
+                .show(ctx, |ui| {
+                    ui.set_width(360.0);
+                    ui.label(RichText::new(format!("Remove {}?", game.title)).font(display(22.0)).color(p.text));
+                    ui.add_space(6.0);
+                    ui.label(text(
+                        "It will be removed from your Umbra library. The game itself stays installed.",
+                        13.5,
+                        p.muted,
+                    ));
+                    ui.add_space(20.0);
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = 10.0;
+                        confirm = widgets::pill(ui, p, "Remove", None, Kind::Danger, Size::Normal, None).clicked();
+                        cancel = widgets::pill(ui, p, "Cancel", None, Kind::Ghost, Size::Normal, None).clicked();
+                    });
                 });
-            });
             if confirm {
                 if let Ok(library) = &mut self.library {
                     match library.remove(&game.id) {
-                        Ok(()) => self.notify("Game removed from your library.".into()),
+                        Ok(()) => self.notify(format!("Removed {} from your library.", game.title)),
                         Err(error) => self.notify(error.to_string()),
                     }
                 }
@@ -761,7 +1111,7 @@ impl Umbra {
     }
 
     fn notify(&mut self, message: String) {
-        self.status = Some((message, std::time::Instant::now()));
+        self.status = Some((message, Instant::now()));
     }
 
     fn handle_game(&mut self, action: GameAction, game: &Game) {
@@ -779,7 +1129,7 @@ impl Umbra {
                 Ok(child) => {
                     self.children.push(child);
                     match library.record_launch(&game.id) {
-                        Ok(()) => self.notify(format!("Launched {}.", game.title)),
+                        Ok(()) => self.notify(format!("Launching {}…", game.title)),
                         Err(error) => self.notify(format!(
                             "Launched {}. Could not save launch history. {error}",
                             game.title
@@ -797,181 +1147,615 @@ impl eframe::App for Umbra {
         self.children
             .retain_mut(|child| matches!(child.try_wait(), Ok(None)));
         if !self.children.is_empty() {
-            ctx.request_repaint_after(std::time::Duration::from_secs(2));
+            ctx.request_repaint_after(Duration::from_secs(2));
         }
         if let Some((_, start)) = &self.status {
-            let remaining = std::time::Duration::from_secs(5).saturating_sub(start.elapsed());
+            let remaining = Duration::from_secs(5).saturating_sub(start.elapsed());
             if remaining.is_zero() {
                 self.status = None;
             } else {
                 ctx.request_repaint_after(remaining);
             }
         }
-        self.sidebar(ctx);
-        self.topbar(ctx);
-        CentralPanel::default().frame(Frame::new().fill(BASE)).show(ctx, |ui| {
-            if self.preferences.background_effects { artwork::paint(ui.painter(), &self.artwork.ambient, ui.max_rect(), 0); }
-            ScrollArea::vertical().id_salt(self.page.title()).auto_shrink([false; 2]).show(ui, |ui| {
-                Frame::new().inner_margin(Margin::symmetric(34, 25)).show(ui, |ui| {
-                    ui.set_min_width(ui.available_width());
-                    match self.page {
-                        Page::Home => self.home(ui),
-                        Page::Library => self.library_page(ui),
-                        Page::Downloads => {
-                            heading(ui, "Downloads", "Manage game downloads in their original launchers for now.");
-                            empty(ui, "No download manager yet", "Game downloads and queues are planned for a later version.");
-                        }
-                        Page::Performance => {
-                            heading(ui, "Performance", "Check live hardware usage while optimization tools are in development.");
-                            if ui.add(secondary("Open system monitor  →")).clicked() { self.page = Page::Monitor; }
-                        }
-                        Page::Ram => self.system_page(ui, true),
-                        Page::Monitor => self.system_page(ui, false),
-                        Page::Profiles => {
-                            heading(ui, "Game Profiles", "Per-game launch options and notes are planned for a later version.");
-                            let games = self.games().to_vec();
-                            self.game_grid(ui, &games, false, false);
-                        }
-                        Page::Settings => self.settings(ui),
+        let p = self.palette();
+        // The flowing background sits behind every panel; panels are translucent glass on top.
+        let screen = ctx.content_rect();
+        let background = ctx.layer_painter(egui::LayerId::background());
+        background.rect_filled(screen, 0, BASE);
+        if self.preferences.background_effects {
+            artwork::paint_fill(&background, &self.artwork.ambient, screen, 0);
+        }
+        self.sidebar(ctx, &p);
+        self.topbar(ctx, &p);
+        CentralPanel::default().frame(Frame::new()).show(ctx, |ui| {
+            ScrollArea::vertical()
+                .id_salt(self.page.title())
+                .auto_shrink([false; 2])
+                .show(ui, |ui| {
+                    Frame::new()
+                        .inner_margin(Margin {
+                            left: 22,
+                            right: 28,
+                            top: 14,
+                            bottom: 32,
+                        })
+                        .show(ui, |ui| {
+                            ui.set_min_width(ui.available_width());
+                            match self.page {
+                                Page::Home => self.home(ui, &p),
+                                Page::Library => self.library_page(ui, &p),
+                                Page::System => self.system_page(ui, &p),
+                                Page::Settings => self.settings(ui, &p),
+                            }
+                        });
+                });
+        });
+        self.dialogs(ctx, frame, &p);
+        self.toast(ctx, &p);
+    }
+}
+
+/* ---------- Pieces ---------- */
+
+fn text(label: impl Into<String>, size: f32, color: Color32) -> RichText {
+    RichText::new(label).font(regular(size)).color(color)
+}
+
+fn strong(label: impl Into<String>, size: f32, color: Color32) -> RichText {
+    RichText::new(label).font(semibold(size)).color(color)
+}
+
+fn eyebrow(label: &str, p: &Palette) -> RichText {
+    RichText::new(label)
+        .font(semibold(12.0))
+        .extra_letter_spacing(1.4)
+        .color(p.accent)
+}
+
+fn heading(ui: &mut Ui, p: &Palette, title: &str, description: &str) {
+    ui.add_space(6.0);
+    ui.label(RichText::new(title).font(display(40.0)).color(p.text));
+    ui.add_space(2.0);
+    ui.label(text(description, 14.0, p.muted));
+    ui.add_space(22.0);
+}
+
+fn section(ui: &mut Ui, p: &Palette, width: f32, content: impl FnOnce(&mut Ui)) {
+    widgets::glass(p, 22)
+        .inner_margin(Margin::same(24))
+        .show(ui, |ui| {
+            ui.set_width(width - 48.0);
+            content(ui);
+        });
+}
+
+fn setting_row(
+    ui: &mut Ui,
+    p: &Palette,
+    title: &str,
+    description: &str,
+    control: impl FnOnce(&mut Ui),
+) {
+    ui.add_space(12.0);
+    ui.horizontal(|ui| {
+        ui.vertical(|ui| {
+            ui.label(strong(title, 14.5, p.text));
+            ui.label(text(description, 13.0, p.muted));
+        });
+        ui.with_layout(Layout::right_to_left(Align::Center), control);
+    });
+    ui.add_space(12.0);
+}
+
+fn divider(ui: &mut Ui, p: &Palette) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
+    ui.painter().hline(
+        rect.x_range(),
+        rect.center().y,
+        Stroke::new(1.0_f32, p.line),
+    );
+}
+
+fn field_label(ui: &mut Ui, p: &Palette, label: &str) {
+    ui.add_space(16.0);
+    ui.label(strong(label, 13.0, p.text));
+    ui.add_space(6.0);
+}
+
+fn input_frame(p: &Palette, highlighted: bool) -> Frame {
+    Frame::new()
+        .fill(Color32::from_rgba_premultiplied(0, 0, 0, 80))
+        .stroke(Stroke::new(
+            1.0_f32,
+            if highlighted {
+                p.accent.gamma_multiply(0.6)
+            } else {
+                p.line
+            },
+        ))
+        .corner_radius(14)
+        .inner_margin(Margin::symmetric(14, 11))
+}
+
+fn empty_state(
+    ui: &mut Ui,
+    p: &Palette,
+    title: &str,
+    description: &str,
+    action: Option<&str>,
+) -> bool {
+    let mut clicked = false;
+    widgets::glass(p, 20)
+        .inner_margin(Margin::symmetric(24, 22))
+        .show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.label(strong(title, 16.0, p.text));
+                    ui.label(text(description, 13.0, p.muted));
+                });
+                if let Some(label) = action {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        clicked =
+                            widgets::pill(ui, p, label, None, Kind::Primary, Size::Normal, None)
+                                .clicked();
+                    });
+                }
+            });
+        });
+    clicked
+}
+
+fn nav_item(ui: &mut Ui, p: &Palette, page: Page, selected: bool, narrow: bool) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), Sense::click());
+    let hover = ui
+        .ctx()
+        .animate_bool_with_time(response.id, response.hovered(), 0.12);
+    let (fill, color) = if selected {
+        (p.accent, p.on_accent)
+    } else {
+        (
+            Color32::from_white_alpha((hover * 16.0) as u8),
+            p.muted.lerp_to_gamma(p.text, hover),
+        )
+    };
+    let painter = ui.painter();
+    painter.rect_filled(rect, 99, fill);
+    let icon = if narrow {
+        Rect::from_center_size(rect.center(), vec2(19.0, 19.0))
+    } else {
+        Rect::from_min_size(
+            pos2(rect.min.x + 16.0, rect.center().y - 9.5),
+            vec2(19.0, 19.0),
+        )
+    };
+    widgets::paint_icon(painter, icon, page.icon(), color);
+    if !narrow {
+        painter.text(
+            pos2(rect.min.x + 48.0, rect.center().y),
+            Align2::LEFT_CENTER,
+            page.title(),
+            semibold(14.0),
+            color,
+        );
+    }
+    let response = response.on_hover_cursor(CursorIcon::PointingHand);
+    if narrow {
+        response.on_hover_text(page.title())
+    } else {
+        response
+    }
+}
+
+fn step(ui: &mut Ui, p: &Palette, number: u8, label: &str) {
+    let galley =
+        ui.painter()
+            .layout_no_wrap(label.to_owned(), regular(13.0), Color32::from_gray(210));
+    let (rect, _) = ui.allocate_exact_size(vec2(galley.size().x + 46.0, 34.0), Sense::hover());
+    let painter = ui.painter();
+    painter.rect(
+        rect,
+        99,
+        Color32::from_white_alpha(12),
+        Stroke::new(1.0_f32, p.line),
+        StrokeKind::Inside,
+    );
+    let circle = pos2(rect.min.x + 17.0, rect.center().y);
+    painter.circle_filled(circle, 11.0, p.accent.gamma_multiply(0.2));
+    painter.text(
+        circle,
+        Align2::CENTER_CENTER,
+        number.to_string(),
+        semibold(12.0),
+        p.accent,
+    );
+    painter.galley(
+        pos2(rect.min.x + 36.0, rect.center().y - galley.size().y / 2.0),
+        galley,
+        Color32::from_gray(210),
+    );
+}
+
+fn split_row(ui: &mut Ui, p: &Palette, left: &str, right: &str) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::hover());
+    let painter = ui.painter();
+    painter.text(
+        rect.left_center(),
+        Align2::LEFT_CENTER,
+        left,
+        regular(13.0),
+        p.muted,
+    );
+    painter.text(
+        rect.right_center(),
+        Align2::RIGHT_CENTER,
+        right,
+        semibold(13.0),
+        p.text,
+    );
+}
+
+fn metric(ui: &mut Ui, p: &Palette, label: &str, value: &str, detail: &str, progress: Option<f32>) {
+    widgets::glass(p, 20).show(ui, |ui| {
+        ui.set_min_width(ui.available_width());
+        ui.set_min_height(132.0);
+        ui.label(strong(label, 14.0, p.muted));
+        ui.add_space(4.0);
+        ui.label(RichText::new(value).font(display(38.0)).color(p.text));
+        ui.add_space(8.0);
+        if let Some(progress) = progress {
+            widgets::meter(ui, p, progress);
+            ui.add_space(8.0);
+        }
+        ui.add(Label::new(text(detail, 12.5, p.muted)).truncate());
+    });
+}
+
+fn game_card(
+    ui: &mut Ui,
+    p: &Palette,
+    art: &Artwork,
+    game: &Game,
+    width: f32,
+    removable: bool,
+) -> Option<GameAction> {
+    let mut action = None;
+    let mut prepared = Frame::new()
+        .fill(p.glass)
+        .stroke(Stroke::new(1.0_f32, p.line))
+        .corner_radius(20)
+        .begin(ui);
+    {
+        let ui = &mut prepared.content_ui;
+        // The frame's 1px stroke sits outside the content on both sides.
+        let width = width - 2.0;
+        ui.set_width(width);
+        let (cover, _) =
+            ui.allocate_exact_size(vec2(width, (width * 0.58).round()), Sense::hover());
+        artwork::paint_fill(
+            ui.painter(),
+            art.cover(game.art),
+            cover,
+            widgets::top_corners(20),
+        );
+        widgets::tag(
+            ui.painter(),
+            cover.min + vec2(12.0, 12.0),
+            game.platform.label(),
+        );
+        let star = Rect::from_min_size(
+            pos2(cover.max.x - 44.0, cover.min.y + 12.0),
+            vec2(32.0, 32.0),
+        );
+        let response = ui
+            .interact(star, ui.id().with("favourite"), Sense::click())
+            .on_hover_text(if game.favorite {
+                "Remove from favourites"
+            } else {
+                "Add to favourites"
+            })
+            .on_hover_cursor(CursorIcon::PointingHand);
+        widgets::paint_icon_button(
+            ui,
+            p,
+            star,
+            &response,
+            if game.favorite {
+                Icon::StarFilled
+            } else {
+                Icon::Star
+            },
+            if game.favorite {
+                p.accent
+            } else {
+                Color32::from_gray(232)
+            },
+            Color32::from_rgba_premultiplied(0, 0, 0, 130),
+        );
+        if response.clicked() {
+            action = Some(GameAction::Favorite);
+        }
+        Frame::new()
+            .inner_margin(Margin {
+                left: 14,
+                right: 14,
+                top: 12,
+                bottom: 14,
+            })
+            .show(ui, |ui| {
+                ui.set_width(width - 28.0);
+                ui.add(Label::new(strong(&game.title, 15.5, p.text)).truncate())
+                    .on_hover_text(&game.title);
+                let meta = match game.last_played {
+                    Some(time) => format!("Played {}", time_ago(time)),
+                    None => "Not played yet".to_owned(),
+                };
+                ui.label(text(meta, 12.5, p.muted));
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    let play_width = ui.available_width() - if removable { 48.0 } else { 0.0 };
+                    if widgets::pill(
+                        ui,
+                        p,
+                        "Play",
+                        Some(Icon::Play),
+                        Kind::Soft,
+                        Size::Normal,
+                        Some(play_width),
+                    )
+                    .clicked()
+                    {
+                        action = Some(GameAction::Play);
+                    }
+                    if removable
+                        && widgets::icon_button(
+                            ui,
+                            p,
+                            Icon::Trash,
+                            40.0,
+                            p.muted,
+                            Color32::from_white_alpha(16),
+                        )
+                        .on_hover_text("Remove from library")
+                        .clicked()
+                    {
+                        action = Some(GameAction::Remove);
                     }
                 });
             });
-        });
-        self.dialogs(ctx, frame);
+    }
+    let bounds = prepared.content_ui.min_rect();
+    if prepared.content_ui.rect_contains_pointer(bounds) {
+        prepared.frame.stroke = Stroke::new(1.0_f32, Color32::from_white_alpha(70));
+    }
+    prepared.end(ui);
+    action
+}
+
+fn theme_tile(
+    ui: &mut Ui,
+    p: &Palette,
+    theme: Theme,
+    width: f32,
+    selected: bool,
+) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(width, 118.0), Sense::click());
+    let hover = ui
+        .ctx()
+        .animate_bool_with_time(response.id, response.hovered(), 0.12);
+    let accent = theme.accent();
+    let painter = ui.painter();
+    if selected {
+        painter.rect_stroke(
+            rect.expand(3.0),
+            21,
+            Stroke::new(4.0_f32, accent.gamma_multiply(0.22)),
+            StrokeKind::Outside,
+        );
+    }
+    painter.rect(
+        rect,
+        18,
+        Color32::from_white_alpha(8 + (hover * 10.0) as u8),
+        if selected {
+            Stroke::new(1.5_f32, accent)
+        } else {
+            Stroke::new(1.0_f32, p.line)
+        },
+        StrokeKind::Inside,
+    );
+    let preview = Rect::from_min_size(rect.min + vec2(12.0, 12.0), vec2(width - 24.0, 62.0));
+    painter.rect_filled(preview, 12, Color32::from_gray(16));
+    let clipped = painter.with_clip_rect(preview);
+    for step in 0..10 {
+        let radius = 38.0 - step as f32 * 3.0;
+        clipped.circle_filled(
+            preview.right_bottom() - vec2(18.0, 12.0),
+            radius,
+            accent.gamma_multiply(0.045),
+        );
+    }
+    let bar = |x: f32, y: f32, w: f32, h: f32, color: Color32| {
+        painter.rect_filled(
+            Rect::from_min_size(preview.min + vec2(x, y), vec2(w, h)),
+            99,
+            color,
+        );
+    };
+    bar(12.0, 12.0, preview.width() * 0.42, 8.0, accent);
+    bar(
+        12.0,
+        28.0,
+        preview.width() * 0.62,
+        7.0,
+        Color32::from_white_alpha(30),
+    );
+    bar(
+        12.0,
+        42.0,
+        preview.width() * 0.32,
+        7.0,
+        Color32::from_white_alpha(30),
+    );
+    painter.text(
+        pos2(rect.min.x + 14.0, rect.max.y - 21.0),
+        Align2::LEFT_CENTER,
+        theme.label(),
+        semibold(13.5),
+        p.text,
+    );
+    if selected {
+        let center = pos2(rect.max.x - 24.0, rect.max.y - 21.0);
+        painter.circle_filled(center, 10.0, accent);
+        widgets::paint_icon(
+            painter,
+            Rect::from_center_size(center, vec2(13.0, 13.0)),
+            Icon::Check,
+            theme.on_accent(),
+        );
+    }
+    response.on_hover_cursor(CursorIcon::PointingHand)
+}
+
+fn cover_choice(
+    ui: &mut Ui,
+    p: &Palette,
+    art: &Artwork,
+    cover: Cover,
+    width: f32,
+    selected: bool,
+) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(width, width * 0.72 + 24.0), Sense::click());
+    let image = Rect::from_min_size(rect.min, vec2(width, width * 0.72));
+    let painter = ui.painter();
+    artwork::paint_fill(painter, art.cover(cover), image, 12);
+    let stroke = if selected {
+        Stroke::new(2.0_f32, p.accent)
+    } else if response.hovered() {
+        Stroke::new(1.0_f32, Color32::from_white_alpha(80))
+    } else {
+        Stroke::new(1.0_f32, Color32::from_white_alpha(28))
+    };
+    painter.rect_stroke(image, 12, stroke, StrokeKind::Inside);
+    painter.text(
+        pos2(rect.center().x, rect.max.y - 9.0),
+        Align2::CENTER_CENTER,
+        cover.label(),
+        if selected {
+            semibold(12.5)
+        } else {
+            regular(12.5)
+        },
+        if selected { p.text } else { p.muted },
+    );
+    response.on_hover_cursor(CursorIcon::PointingHand)
+}
+
+/// Lays out one line of text, cutting it with an ellipsis to fit `width`.
+fn truncated(ui: &Ui, label: &str, font: egui::FontId, color: Color32, width: f32) -> Arc<Galley> {
+    let mut job = LayoutJob::simple_singleline(label.to_owned(), font, color);
+    job.wrap.max_width = width;
+    job.wrap.max_rows = 1;
+    job.wrap.break_anywhere = true;
+    ui.painter().layout_job(job)
+}
+
+fn time_ago(millis: u64) -> String {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(millis, |duration| duration.as_millis() as u64);
+    let minutes = now.saturating_sub(millis) / 60_000;
+    match minutes {
+        0 => "just now".to_owned(),
+        1..=59 => format!("{minutes}m ago"),
+        60..=1439 => format!("{}h ago", minutes / 60),
+        _ => format!("{}d ago", minutes / 1440),
     }
 }
 
-fn text(label: impl Into<String>, size: f32, color: Color32) -> RichText {
-    RichText::new(label).size(size).color(color)
+fn fraction(part: u64, total: u64) -> f32 {
+    if total > 0 {
+        part as f32 / total as f32
+    } else {
+        0.0
+    }
 }
 
-fn display(label: impl Into<String>, size: f32, color: Color32) -> RichText {
-    text(label, size, color).family(egui::FontFamily::Name("Display".into()))
+fn gib(bytes: u64) -> String {
+    format!("{:.1} GB", bytes as f64 / 1024.0_f64.powi(3))
 }
 
+fn apply_style(ctx: &egui::Context, p: &Palette) {
+    let mut visuals = egui::Visuals::dark();
+    visuals.panel_fill = Color32::TRANSPARENT;
+    visuals.window_fill = p.glass_strong;
+    visuals.extreme_bg_color = Color32::from_rgba_premultiplied(0, 0, 0, 80);
+    visuals.override_text_color = Some(p.text);
+    visuals.selection.bg_fill = p.accent.gamma_multiply(0.35);
+    visuals.selection.stroke = Stroke::new(1.0_f32, p.accent);
+    visuals.text_cursor.stroke = Stroke::new(2.0_f32, p.accent);
+    visuals.hyperlink_color = p.accent;
+    ctx.set_visuals(visuals);
+    ctx.style_mut(|style| {
+        style
+            .text_styles
+            .insert(egui::TextStyle::Body, regular(14.0));
+        style.spacing.interact_size.y = 32.0;
+        style.spacing.item_spacing = vec2(8.0, 6.0);
+    });
+}
+
+/// Loads Segoe UI on Windows (Inter on Linux when installed) in regular, semibold and bold.
 fn configure_fonts(ctx: &egui::Context) {
     use egui::{FontData, FontDefinitions, FontFamily};
     let mut fonts = FontDefinitions::default();
-    let mut proportional = fonts.families[&FontFamily::Proportional].clone();
-    let mut display = proportional.clone();
-    if let Some(windows) = std::env::var_os("SystemRoot") {
-        let directory = PathBuf::from(windows).join("Fonts");
-        if let Ok(data) = std::fs::read(directory.join("segoeui.ttf")) {
-            fonts
-                .font_data
-                .insert("Segoe UI".into(), FontData::from_owned(data).into());
-            proportional.insert(0, "Segoe UI".into());
-        }
-        if let Ok(data) = std::fs::read(directory.join("seguisym.ttf")) {
-            fonts
-                .font_data
-                .insert("Segoe UI Symbol".into(), FontData::from_owned(data).into());
-            proportional.push("Segoe UI Symbol".into());
-            display.push("Segoe UI Symbol".into());
-        }
-        if let Ok(data) = std::fs::read(directory.join("segoeuib.ttf")) {
-            fonts
-                .font_data
-                .insert("Segoe UI Bold".into(), FontData::from_owned(data).into());
-            display.insert(0, "Segoe UI Bold".into());
-        }
-    }
+    let defaults = fonts.families[&FontFamily::Proportional].clone();
+    let windows = std::env::var_os("SystemRoot").map(|root| PathBuf::from(root).join("Fonts"));
+    let inter = PathBuf::from("/usr/share/fonts/opentype/inter");
+    let candidates = |windows_file: &str, inter_file: &str| -> Vec<PathBuf> {
+        windows
+            .iter()
+            .map(|directory| directory.join(windows_file))
+            .chain(std::iter::once(inter.join(inter_file)))
+            .collect()
+    };
+    let mut load = |key: &str, files: Vec<PathBuf>| -> Option<String> {
+        let data = files.iter().find_map(|file| std::fs::read(file).ok())?;
+        fonts
+            .font_data
+            .insert(key.to_owned(), FontData::from_owned(data).into());
+        Some(key.to_owned())
+    };
+    let regular = load(
+        "Umbra Regular",
+        candidates("segoeui.ttf", "Inter-Regular.otf"),
+    );
+    let semibold = load(
+        "Umbra Semibold",
+        candidates("seguisb.ttf", "Inter-SemiBold.otf"),
+    );
+    let bold = load("Umbra Bold", candidates("segoeuib.ttf", "Inter-Bold.otf"));
+    let family = |preferred: [&Option<String>; 3]| -> Vec<String> {
+        preferred
+            .into_iter()
+            .flatten()
+            .take(1)
+            .cloned()
+            .chain(defaults.iter().cloned())
+            .collect()
+    };
+    let proportional = family([&regular, &None, &None]);
+    let semibold_family = family([&semibold, &bold, &regular]);
+    let display_family = family([&bold, &semibold, &regular]);
     fonts
         .families
         .insert(FontFamily::Proportional, proportional);
     fonts
         .families
-        .insert(FontFamily::Name("Display".into()), display);
+        .insert(FontFamily::Name("Semibold".into()), semibold_family);
+    fonts
+        .families
+        .insert(FontFamily::Name("Display".into()), display_family);
     ctx.set_fonts(fonts);
-}
-
-fn primary(label: impl Into<String>) -> Button<'static> {
-    Button::new(display(label, 14.0, BASE))
-        .fill(WHITE)
-        .corner_radius(7)
-}
-
-fn secondary(label: impl Into<String>) -> Button<'static> {
-    Button::new(text(label, 14.0, WHITE)).corner_radius(7)
-}
-
-fn bar(vertical: i8) -> Frame {
-    Frame::new()
-        .fill(Color32::from_gray(15))
-        .stroke(Stroke::new(1.0_f32, LINE))
-        .inner_margin(Margin::symmetric(33, vertical))
-}
-
-fn panel() -> Frame {
-    Frame::new()
-        .fill(CARD)
-        .stroke(Stroke::new(1.0_f32, LINE))
-        .corner_radius(11)
-        .inner_margin(Margin::same(15))
-}
-
-fn heading(ui: &mut Ui, title: &str, description: &str) {
-    ui.label(display(title, 47.0, WHITE));
-    ui.label(text(description, 15.0, MUTED));
-    ui.add_space(18.0);
-}
-
-fn empty(ui: &mut Ui, title: &str, description: &str) {
-    panel().show(ui, |ui| {
-        ui.set_min_width(ui.available_width());
-        ui.label(text(title, 17.0, WHITE).strong());
-        ui.label(text(description, 14.0, MUTED));
-    });
-}
-
-fn metric(ui: &mut Ui, label: &str, value: &str, detail: &str, progress: Option<f32>) {
-    panel().show(ui, |ui| {
-        ui.set_min_width(ui.available_width());
-        ui.set_min_height(126.0);
-        ui.label(text(label, 16.0, MUTED));
-        ui.label(display(value, 39.0, WHITE));
-        ui.label(text(detail, 13.0, MUTED));
-        if let Some(progress) = progress {
-            ui.add(
-                egui::ProgressBar::new(progress)
-                    .fill(Color32::from_gray(185))
-                    .desired_height(6.0),
-            );
-        }
-    });
-}
-
-fn gib(bytes: u64) -> String {
-    format!("{:.1} GiB", bytes as f64 / 1024.0_f64.powi(3))
-}
-
-fn game_card(ui: &mut Ui, game: &Game, art: &Artwork, removable: bool) -> Option<GameAction> {
-    let mut action = None;
-    panel().inner_margin(Margin::same(9)).show(ui, |ui| {
-        ui.set_min_width(ui.available_width());
-        let (rect, _) =
-            ui.allocate_exact_size(vec2(ui.available_width(), 103.0), egui::Sense::hover());
-        artwork::paint(ui.painter(), art.cover(game.art), rect, 7);
-        ui.add_space(4.0);
-        ui.add(Label::new(text(&game.title, 16.0, WHITE).strong()).truncate())
-            .on_hover_text(&game.title);
-        ui.label(text(game.platform.label(), 13.0, MUTED));
-        ui.add_space(4.0);
-        ui.horizontal_wrapped(|ui| {
-            if ui.add(primary("▶ Play")).clicked() {
-                action = Some(GameAction::Play);
-            }
-            if ui
-                .add(secondary(if game.favorite { "★" } else { "☆" }).selected(game.favorite))
-                .on_hover_text("Toggle favorite")
-                .clicked()
-            {
-                action = Some(GameAction::Favorite);
-            }
-            if removable && ui.add(secondary("Remove")).clicked() {
-                action = Some(GameAction::Remove);
-            }
-        });
-    });
-    action
 }

@@ -1,3 +1,4 @@
+use crate::theme::{Glass, Theme};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -106,15 +107,20 @@ impl Game {
     }
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Preferences {
     pub background_effects: bool,
+    pub theme: Theme,
+    pub glass: Glass,
 }
 
 impl Default for Preferences {
     fn default() -> Self {
         Self {
             background_effects: true,
+            theme: Theme::default(),
+            glass: Glass::default(),
         }
     }
 }
@@ -340,6 +346,8 @@ mod tests {
         library.add("New game", Platform::Pc, Cover::Lunar, second)?;
         library.save_preferences(Preferences {
             background_effects: false,
+            theme: Theme::Violet,
+            ..Preferences::default()
         })?;
         drop(library);
 
@@ -348,9 +356,25 @@ mod tests {
         assert!(!reopened.games()[0].favorite);
         assert!(reopened.games()[0].last_played.is_some());
         assert!(!reopened.preferences()?.background_effects);
+        assert_eq!(reopened.preferences()?.theme, Theme::Violet);
+        assert_eq!(reopened.preferences()?.glass, Glass::Balanced);
         reopened.remove("electron-game")?;
         assert!(executable.is_file());
         assert_eq!(reopened.games().len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn older_preferences_keep_their_setting() -> io::Result<()> {
+        let directory = tempfile::tempdir()?;
+        fs::write(
+            directory.path().join("preferences.json"),
+            br#"{"background_effects":false}"#,
+        )?;
+        let library = Library::open(directory.path().to_owned())?;
+        let preferences = library.preferences()?;
+        assert!(!preferences.background_effects);
+        assert_eq!(preferences.theme, Theme::Mono);
         Ok(())
     }
 

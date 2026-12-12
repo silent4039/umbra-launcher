@@ -7,6 +7,8 @@ mod app;
 mod artwork;
 mod library;
 mod monitor;
+mod theme;
+mod widgets;
 
 use std::path::PathBuf;
 
